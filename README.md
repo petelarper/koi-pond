@@ -8,10 +8,10 @@ A real-time 3D koi pond in a small Japanese garden, built with WebGL2 and custom
 
 - Rippling water with refraction, caustics and reflections
 - Koi that swim up to be fed by hand and come to know you, and a shining golden koi
-- Things to do as you wander: tip the bamboo fountain, light the stone lantern, shake the cherry tree, float paper lanterns, skip stones, ring the temple bell, rake the gravel, startle a frog, watch a dragonfly land, or sit and watch a day go by
+- Things to do as you wander: tip the bamboo fountain, light the stone lantern, shake the cherry tree, float paper lanterns and a folded paper boat, skip stones, ring the temple bell, rake the gravel, startle a frog, watch a dragonfly land, or sit and watch a day go by
 - Stepping stones across the pond, and a tea pavilion with a glass wind chime
 - A grey heron that drops in to fish, sparrows, birdsong, crickets and a trickling cascade
-- A journal of seventeen moments to discover, each kept with a small photo of the view, with hints and a quiet festival when it's full
+- A journal of eighteen moments to discover, each kept with a small photo of the view, with hints and a quiet festival when it's full
 - Recovers by itself if Safari on iPhone resets the graphics
 - A photo mode
 - Maple and cherry trees, lily pads, a stone lantern, swaying grass and raked gravel
