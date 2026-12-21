@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Koi pond</title>
-<meta name="claude:search" content="A calm, real-time 3D WebGL2 Japanese garden to wander in first person, drawn with custom GLSL shaders: a rippling koi pond with refraction, caustics and reflections, swimming koi, lily pads, a stone lantern, maple and cherry trees, raked gravel, soft shadows, bloom and filmic tone mapping. Walk with a touch joystick or WASD and use what you find: tip the bamboo fountain, light the stone lantern, shake the cherry tree, set paper lanterns afloat, feed the koi by hand and skip stones. A short journal of eight moments to discover. A relaxing garden game and graphics tech demo.">
+<meta name="claude:search" content="A calm, real-time 3D WebGL2 Japanese garden to wander in first person, drawn with custom GLSL shaders: a rippling koi pond with refraction, caustics and reflections, swimming koi, lily pads, a stone lantern, maple and cherry trees, raked gravel, soft shadows, bloom and filmic tone mapping. Walk with a touch joystick or WASD and use what you find: tip the bamboo fountain, light the stone lantern, shake the cherry tree, set paper lanterns afloat, feed the koi by hand and skip stones. Ring the temple bell, rake the gravel, or sit and watch a day go by. A short journal of eleven moments to discover, and a photo mode. A relaxing garden game and graphics tech demo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -96,28 +96,55 @@ kbd{display:inline-block;min-width:1.7em;padding:1px 6px;margin:0 1px;border:1px
   #panel[open]{left:max(12px,env(safe-area-inset-left));width:auto}
   #prompt{bottom:max(18px,calc(env(safe-area-inset-bottom) + 8px))}
 }
-@media(prefers-reduced-motion:reduce){#toast,#prompt,#stick{transition:none}}
+/* The small camera chip sits in the top-right corner, with the settings chip just left of it */
+#cam{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));flex:none;width:44px;min-height:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:999px;background:var(--chip);border:1px solid var(--line);color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,.25)}
+#cam svg{width:19px;height:19px}
+#panel:not([open]){right:calc(max(12px,env(safe-area-inset-right)) + 52px)}
+#panel[open]~#cam{visibility:hidden}
+body:not(.playing) #cam{visibility:hidden}
+/* A soft ring over the thing the prompt is about */
+#mark{position:fixed;left:0;top:0;width:26px;height:26px;margin:-13px 0 0 -13px;border-radius:50%;border:2px solid rgba(255,248,230,.9);box-shadow:0 0 10px rgba(255,236,190,.55),inset 0 0 6px rgba(255,236,190,.35);pointer-events:none;opacity:0;transition:opacity .25s}
+#mark::after{content:'';position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:rgba(255,248,230,.95)}
+#mark.on{opacity:1;animation:markPulse 1.8s ease-in-out infinite}
+@keyframes markPulse{50%{box-shadow:0 0 16px rgba(255,236,190,.8),inset 0 0 8px rgba(255,236,190,.5);border-color:#fff}}
+#jnl[open]~#mark{opacity:0!important}
+/* Photo mode: only the garden, and a small bar to save the view or go back */
+body.photo #jnl,body.photo #panel,body.photo #cam,body.photo #toast,body.photo #prompt,body.photo #aim,body.photo #stick,body.photo #mark,body.photo .card{visibility:hidden!important}
+#photobar{position:fixed;left:50%;bottom:max(18px,calc(env(safe-area-inset-bottom) + 10px));transform:translateX(-50%);display:flex;gap:6px;padding:5px;border-radius:999px;background:var(--chip);border:1px solid var(--line);box-shadow:0 4px 16px rgba(0,0,0,.35);transition:opacity .4s}
+#photobar button{flex:none;min-height:40px;padding:0 16px;border-radius:999px;display:inline-flex;align-items:center;gap:7px;border:0}
+#photobar button svg{width:17px;height:17px}
+#photobar.dim{opacity:.5}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .5s}
+#flash.on{opacity:.55;transition:none}
+@media(max-width:600px){
+  #jnl[open]{width:calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right))}
+  #jnl[open]~#panel,#jnl[open]~#cam{visibility:hidden}
+  body:has(#panel[open]) #jnl{visibility:hidden}
+}
+@media(max-height:600px){#jlist li{padding:3px 0;line-height:1.3}#jlist small{font-size:12.5px}}
+@media(prefers-reduced-motion:reduce){#toast,#prompt,#stick{transition:none}#mark.on{animation:none}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <details id="jnl">
-  <summary><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 3.5C6.5 2.4 4.4 2 2 2.2v10c2.4-.2 4.5.2 6 1.3 1.5-1.1 3.6-1.5 6-1.3v-10c-2.4-.2-4.5.2-6 1.3zM8 3.5v10"/></svg><span id="jcount">Moments 0/8</span></summary>
+  <summary><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 3.5C6.5 2.4 4.4 2 2 2.2v10c2.4-.2 4.5.2 6 1.3 1.5-1.1 3.6-1.5 6-1.3v-10c-2.4-.2-4.5.2-6 1.3zM8 3.5v10"/></svg><span id="jcount">Moments 0/11</span></summary>
   <ul id="jlist"></ul>
 </details>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="prompt" aria-live="polite"></div>
+<div id="mark" aria-hidden="true"></div>
 
 <div class="card" id="start">
   <h1>Koi pond</h1>
-  <p class="lead">A quiet garden to wander. Find all eight moments.</p>
+  <p class="lead" id="slead">A quiet garden to wander. Find all eleven moments.</p>
   <p class="keys" id="howto">Left thumb walks, drag to look around. Tap things to use them.</p>
   <p class="small" id="jline" hidden></p>
   <div class="row"><button class="go" id="play">Enter</button></div>
 </div>
 <div class="card" id="done" hidden>
   <h2>The garden is yours</h2>
-  <p class="lead">You found all eight moments. Stay as long as you like.</p>
+  <p class="lead" id="dlead">You found all eleven moments. Stay as long as you like.</p>
   <div class="row"><button class="go" id="keep">Keep wandering</button></div>
 </div>
 
@@ -145,6 +172,9 @@ kbd{display:inline-block;min-width:1.7em;padding:1px 6px;margin:0 1px;border:1px
   </details>
   <button class="quiet" id="resetJ">Reset journal</button>
 </details>
+<button id="cam" title="Photo mode (P)" aria-label="Photo mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/></svg></button>
+<div id="photobar" hidden><button id="snap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg>Save photo</button><button id="unphoto">Done</button></div>
+<div id="flash"></div>
 <div id="err"></div>
 
 <script>
@@ -654,7 +684,7 @@ float lawnStripe(vec2 wp, float sd){
   return clamp(sin(dot(wp, vec2(STRIPE.y, -STRIPE.x))*2.618)*4., -1., 1.)*smoothstep(1.3, 2.3, sd);
 }`;
 const GROUND_FS = HEAD + COMMON + LAWN + `
-uniform vec4 uStrid[6]; uniform float uWet;
+uniform vec4 uStrid[6]; uniform float uWet; uniform vec4 uRake;
 in vec3 vP, vN; out vec4 o;
 // Two scales of the same layer, blended by low noise, so the tiling never shows.
 void layer(vec2 uv, float L, out vec4 A, out vec4 B){
@@ -877,11 +907,22 @@ void main(){
     vec2 q = wp - vec2(8.6,.6); float rr = length(q);
     float ph = rr < 1.6 ? rr*11. : vP.z*11.;
     vec2 gd = rr < 1.6 ? q/max(rr,1e-3)*11. : vec2(0.,11.);
-    rake = -.007*6.2832*sin(ph*6.2832)*gd*g;
+    vec2 sg = sin(ph*6.2832)*gd; float cr = cos(ph*6.2832), fr = 0.;
+    // Raked afresh by the player (uRake: centre of the patch, how far the raking has spread 0..1, how fresh it still is):
+    // wide, deep furrows that roll in waves, crisper than the settled lines; the turned grit stays darker while it dries
+    if(uRake.z > 0.){
+      vec2 rq = (wp - uRake.xy)*vec2(.75, 1.);
+      fr = 1. - smoothstep(1.5*uRake.z - .45, 1.5*uRake.z, length(rq) + .15*noise(wp*2.7));
+      if(fr > 0.){
+        float ka = 3.3, p2 = (vP.z + .12*sin(wp.x*ka + 1.3))*6.5;
+        vec2 g2 = vec2(.12*ka*cos(wp.x*ka + 1.3), 1.)*6.5;
+        sg = mix(sg, sin(p2*6.2832)*g2*1.7, fr); cr = mix(cr, cos(p2*6.2832), fr);
+      }
+    }
+    rake = -.007*6.2832*sg*g;
     // Rake furrows: sunlit, loose ridges and shadowed troughs where the finer, darker grit settles
-    float cr = cos(ph*6.2832);
-    gA.rgb *= .74 + .3*smoothstep(-.7, .8, cr);
-    gB.a *= .7 + .3*smoothstep(-.9, .4, cr);
+    gA.rgb *= mix(.74 + .3*smoothstep(-.7, .8, cr), .5 + .65*smoothstep(-.55, .55, cr), fr)*(1. - .18*fr*uRake.w);
+    gB.a *= mix(.7, .45, fr) + mix(.3, .55, fr)*smoothstep(-.9, .4, cr);
     // Next to the stones the gravel stays damp and darker, with a dark seam right where it meets the rock
     float dampG = smoothstep(.12, .5, rockF + (gn2 - .5)*.15);
     gA.rgb *= (1. - .3*dampG)*(1. - .5*smoothstep(.5, .8, rockF)); gA.a = mix(gA.a, .45, dampG);
@@ -1873,6 +1914,39 @@ void main(){
     vec3 deep = vec3(.018,.024,.016)*(ambient(vec3(0,1,0)) + uLightCol*.3*sh)*(1. - .5*smoothstep(.5, 1., rr));
     col = mix(deep, refl, clamp(fr*1.25 + .06, 0., 1.));
     col += uLightCol*pow(max(dot(r, uLightDir), 0.), 600.)*8.*sh*(1. - lip);
+  } else if(vMat > 4.5){
+    if(vMat < 5.5){
+      // (5) Weathered timber: brown going silver-grey where the weather gets at it, a fine grain along its length (T.x)
+      // across its faces (T.y); roof boards (T.z = 1) darker, with moss on their upper faces
+      float gr = noise(vec2(vT.x*2.3, vT.y*48.))*.6 + noise(vec2(vT.x*9., vT.y*150.))*.4, wx = noise3(vP*3.1);
+      vec3 alb = mix(vec3(.15,.095,.055), vec3(.25,.21,.17), smoothstep(.45, .9, wx*.7 + .25))*(.75 + .4*gr);
+      float roof = step(.5, vT.z)*step(vT.z, 1.5), moss = roof*smoothstep(.3, .8, n0.y)*smoothstep(.45, .7, noise3(vP*8.)*.7 + noise3(vP*23.)*.3);
+      alb = mix(alb*mix(1., .62, roof), vec3(.1,.15,.04), moss*.8);
+      alb = mix(alb, vec3(.22,.14,.075)*(.8 + .35*gr), step(1.5, vT.z))*(1. - .35*uRain);   // (2) the rake: a handle oiled by hands
+      col = shade(alb, mix(.8, .42, uRain), 1., n, vP, sh, .1);
+    } else if(vMat < 6.5){
+      // (6) The bronze bell: dark rubbed metal under a blotchy green patina that streaks down from the shoulder, two raised
+      // rings round its waist and a row of studs below the shoulder. T: height below the hook, angle round, 1 inside
+      float y = vT.x, ang = vT.y, inside = vT.z;
+      float ring = smoothstep(.007, .0, abs(y + .23)) + smoothstep(.007, .0, abs(y + .37));
+      vec2 bq = vec2(ang*3.82, (y + .125)*28.), bc = fract(bq) - .5;
+      float stud = (y < -.09 && y > -.16) ? smoothstep(.34, .2, length(bc)) : 0.;
+      float pat = smoothstep(.42, .78, noise3(vL*13.)*.5 + noise(vec2(ang*4., y*5.))*.35 + .25*smoothstep(-.12, -.3, y)*noise(vec2(ang*9., 3.)));
+      pat *= 1. - .8*max(ring, stud);
+      n = normalize(n0 + vec3(0., 1., 0.)*(smoothstep(.007, .0, abs(y + .23 - .004)) - smoothstep(.007, .0, abs(y + .23 + .004)))*.4);
+      vec3 metal = vec3(.5,.33,.18), pati = vec3(.075,.14,.105)*(.8 + .4*noise3(vL*31.));
+      float ao = mix(1., .22, inside), m = (1. - pat)*(1. - .75*inside);
+      col = shade(mix(metal*.05, pati, pat)*(1. - .3*uRain), mix(.35, .85, pat), ao, n, vP, sh, 0.);
+      // the bare metal: the sky and the sun mirrored in it, tinted by the bronze, the ground's dark below the horizon
+      vec3 r = reflect(-v, n), hh = normalize(v + uLightDir);
+      vec3 env = skyBase(vec3(r.x, max(r.y, .04), r.z))*mix(.12, 1., smoothstep(-.2, .3, r.y));
+      col += metal*m*(env*.2*ao + uLightCol*sh*pow(max(dot(n, hh), 0.), 40.)*1.2*max(dot(n, uLightDir), 0.) + lanternLight(vP, n)*.25);
+    } else {
+      // (7) The bell rope: two twisted strands, faded red and white
+      float st = fract(vT.x*19. + vT.y*.3183);
+      vec3 alb = mix(vec3(.3,.06,.05), vec3(.56,.52,.45), step(.5, st))*(.7 + .3*smoothstep(0., .25, st)*smoothstep(.5, .25, fract(st*2.)));
+      col = shade(alb*(1. - .3*uRain), .85, 1., n, vP, sh, .3);
+    }
   } else if(vMat > 3.5){
     // Inside a cut culm: pale fresh wall at the rim going dim and damp further in, closed by the node's diaphragm
     float dep = vT.x, occ = max(exp(-dep*16.), .04);
@@ -3747,6 +3821,60 @@ function shishiGeometry(){
   const F=g=>({pos:new Float32Array(g.P),nor:new Float32Array(g.N),mat:new Float32Array(g.M),t:new Float32Array(g.T)});
   return{S:F(S),R:F(R)};
 }
+// ---- The temple bell in its little roofed frame, and the gravel rake leaning on its stake (drawn with PROP_FS) ----
+// Materials: 0 granite footings, 5 weathered timber (T: along the grain, across it, 1 on the roof), 6 bronze (T: height below
+// the hook, angle round, 1 inside), 7 the bell's rope (T: along it, angle round). The frame's beams run along local z and the
+// bell (its own mesh, pivot at the hook) swings in the local x-y plane, which PROP_VS's uPivot turns.
+function bellGeometry(){
+  const mk=()=>({P:[],N:[],M:[],T:[]}),F=mk(),B=mk(),R=mk();
+  const vtx=(g,p,n,m,t)=>{g.P.push(...p);g.N.push(...n);g.M.push(m);g.T.push(...t)};
+  const add3=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
+  // A box from its centre and three half-axis vectors; the grain runs along its longest axis
+  const box=(g,c,ax,ay,az,m,fl=0)=>{const H=[ax,ay,az],L=H.map(v=>Math.hypot(...v)),gd=norm(H[L.indexOf(Math.max(...L))]);
+    for(let i=0;i<3;i++)for(const sg of[-1,1]){const n=norm(H[i]).map(v=>v*sg),u=H[(i+1)%3],w=H[(i+2)%3],f=add3(c,H[i],sg),un=norm(u),wn=norm(w);
+      const q=[add3(add3(f,u,-1),w,-1),add3(add3(f,u,1),w,-1),add3(add3(f,u,1),w,1),add3(add3(f,u,-1),w,1)];
+      for(const k of[0,1,2,0,2,3]){const p=q[k];vtx(g,p,n,m,[dot(p,gd),dot(p,un)+dot(p,wn)*1.7+i*3.1,fl])}}};
+  // A round rod from a to b
+  const rod=(g,a,b,r,seg,m)=>{const d=norm(sub(b,a)),t1=norm(cross(d,Math.abs(d[1])<.9?[0,1,0]:[1,0,0])),t2=cross(d,t1),L=Math.hypot(...sub(b,a));
+    for(let i=0;i<seg;i++){const a0=i/seg*6.2832,a1=(i+1)/seg*6.2832,u0=add3(t1.map(x=>x*Math.cos(a0)),t2,Math.sin(a0)),u1=add3(t1.map(x=>x*Math.cos(a1)),t2,Math.sin(a1));
+      const q=[[add3(a,u0,r),u0,[0,a0,0]],[add3(b,u0,r),u0,[L,a0,0]],[add3(b,u1,r),u1,[L,a1,0]],[add3(a,u1,r),u1,[0,a1,0]]];
+      for(const k of[0,1,2,0,2,3])vtx(g,q[k][0],q[k][1],m,q[k][2])}};
+  // Footing stones, posts, the tie beams (the bell hangs from the upper one), the cap beam and a small gabled roof
+  for(const z of[-.42,.42]){box(F,[0,.03,z],[.13,0,0],[0,.06,0],[0,0,.13],0);box(F,[0,.96,z],[.045,0,0],[0,.9,0],[0,0,.045],5)}
+  box(F,[0,1.76,0],[.04,0,0],[0,.04,0],[0,0,.5],5);box(F,[0,.3,0],[.025,0,0],[0,.035,0],[0,0,.48],5);
+  box(F,[0,1.9,0],[.055,0,0],[0,.045,0],[0,0,.58],5);
+  {const ridge=[0,2.1,0],eave=.4,drop=.16,th=.018;
+    for(const sg of[-1,1]){const dx=[sg*eave/2,-drop/2,0],nn=norm([sg*drop,eave,0]),c=add3(add3(ridge,dx),nn,th);
+      box(F,c,dx,nn.map(v=>v*th),[0,0,.66],5,1)}
+    box(F,[0,2.13,0],[.035,0,0],[0,.025,0],[0,0,.68],5,1);
+    for(const z of[-.42,.42])box(F,[0,2.02,z],[.03,0,0],[0,.08,0],[0,0,.03],5)}
+  // The hook under the tie beam: a short iron shank and pin
+  rod(B,[0,.0,0],[0,-.065,0],.013,6,6);rod(B,[0,-.01,-.035],[0,-.01,.035],.01,6,6);
+  // The bell, turned from its profile (radius, height below the hook): crown, shoulder, waist, flared lip, then the inside
+  {const pr=[[0,-.062],[.05,-.064],[.085,-.077],[.106,-.1],[.116,-.16],[.121,-.24],[.127,-.32],[.139,-.39],[.151,-.43],[.153,-.445],[.131,-.449],[.123,-.4],[.113,-.3],[.1,-.18],[.078,-.1],[0,-.086]];
+   const SG=28,ns=[];for(let j=0;j<pr.length-1;j++){const dr=pr[j+1][0]-pr[j][0],dy=pr[j+1][1]-pr[j][1],l=Math.hypot(dr,dy)||1;ns.push([-dy/l,dr/l])}
+   const vn=(j,e)=>{const a=ns[j],b=e===0?ns[j-1]:ns[j+1];if(!b||a[0]*b[0]+a[1]*b[1]<.75)return a;const x=a[0]+b[0],y=a[1]+b[1],l=Math.hypot(x,y);return[x/l,y/l]};
+   for(let j=0;j<pr.length-1;j++){const ins=j>=10?1:0,n0=vn(j,0),n1=vn(j,1);
+     for(let i=0;i<SG;i++){const a0=i/SG*6.2832,a1=(i+1)/SG*6.2832,P=(k,a)=>[Math.cos(a)*pr[k][0],pr[k][1],Math.sin(a)*pr[k][0]],Nn=(nv,a)=>[Math.cos(a)*nv[0],nv[1],Math.sin(a)*nv[0]];
+       const q=[[P(j,a0),Nn(n0,a0),[pr[j][1],a0,ins]],[P(j+1,a0),Nn(n1,a0),[pr[j+1][1],a0,ins]],[P(j+1,a1),Nn(n1,a1),[pr[j+1][1],a1,ins]],[P(j,a1),Nn(n0,a1),[pr[j][1],a1,ins]]];
+       for(const k of[0,1,2,0,2,3])vtx(B,q[k][0],q[k][1],6,q[k][2])}}}
+  // The rope hangs from the clapper inside, down to a tassel within easy reach
+  {rod(B,[0,-.3,0],[0,-.98,0],.011,7,7);
+   const tp=[[.012,-.98],[.03,-1.02],[.036,-1.1],[.02,-1.115],[0,-1.118]];
+   for(let j=0;j<tp.length-1;j++)for(let i=0;i<7;i++){const a0=i/7*6.2832,a1=(i+1)/7*6.2832,dr=tp[j+1][0]-tp[j][0],dy=tp[j+1][1]-tp[j][1],l=Math.hypot(dr,dy),nr=-dy/l,ny=dr/l;
+     const q=[[j,a0],[j+1,a0],[j+1,a1],[j,a1]];for(const k of[0,1,2,0,2,3]){const[jj,a]=q[k];vtx(B,[Math.cos(a)*tp[jj][0],tp[jj][1],Math.sin(a)*tp[jj][0]],[Math.cos(a)*nr,ny,Math.sin(a)*nr],7,[-tp[jj][1]*3,a,0])}}
+   }
+  // The rake: a stake, and the rake leaning on it with its head on the ground and its teeth turned out
+  box(R,[0,.3,0],[.03,0,0],[0,.34,0],[0,0,.03],5);
+  {const foot=[0,0,.82],d=norm([0,.64,-.79]),top=add3(foot,d,1.5),tn=norm(cross(d,[1,0,0])).map(v=>v*(-1));
+   const s0=R.M.length;rod(R,foot,top,.016,7,5);
+   // the head across the handle's top end, its teeth pointing back over the stake
+   box(R,top,[.27,0,0],d.map(v=>v*.03),tn.map(v=>v*.022),5);
+   for(let i=0;i<11;i++){const c=add3(add3(top,[-.25+i*.05,0,0]),tn,-.06);box(R,c,[.007,0,0],d.map(v=>v*.008),tn.map(v=>v*.045),5)}
+   for(let k=s0;k<R.M.length;k++)R.T[k*3+2]=2}
+  const G=g=>({pos:new Float32Array(g.P),nor:new Float32Array(g.N),mat:new Float32Array(g.M),t:new Float32Array(g.T)});
+  return{F:G(F),B:G(B),R:G(R)};
+}
 function fallGeometry(){
   // The water's path in (out, height): over the upper lip, a free fall, across the shelf, then a second fall into the pond
   const pts=[],g=9.8;
@@ -3832,6 +3960,10 @@ function free(r){if(!r)return;if(r.t)gl.deleteTexture(r.t);if(r.f)gl.deleteFrame
 const SIM_BOX=[-5,-4.3,10,8.6];
 const LANTERN=(()=>{const a=2.35,r=shoreR(a)+.95,x=Math.cos(a)*r,z=Math.sin(a)*r;return[x,groundH(x,z)-.03,z,.4]})();
 const CHERRY=[-1.5,6.8];
+// The temple bell's frame on the bank between the pond and the gravel (x, z, yaw: its open sides face the way you come from the
+// stepping stones), the flat sitting stone at the water's edge (x, z, the yaw you look out over the pond with) and the rake
+// leaning at the gravel's southern edge (x, z, yaw, then the middle of the patch it rakes)
+const BELL=[4.85,-2.2,-2.65],SEAT=[4.1,.5,-1.32],RAKE=[6.6,-2.2,-2.36,7.45,-.95],BELL_HY=1.72;
 // The cascade sits on the rising bank behind the lantern; W maps (out from the pond, along the bank, height) to the world
 const FALL=(()=>{const a=2.72,r0=shoreR(a),c=Math.cos(a),s=Math.sin(a),W=(u,t,y)=>[c*(r0+u)-s*t,y,s*(r0+u)+c*t],imp=W(-.27,0,0),mid=W(.3,0,.3);
   return{a,r0,c,s,W,imp,mid,z:[mid[0],mid[2],1.,0],u:[imp[0],imp[2],.15,1],acc:0,sp:0}})();
@@ -3997,6 +4129,10 @@ function buildBlobs(){
    const[x,z,a]=best,yaw=a+Math.PI/2;SHISHI={xf:[x,groundH(x,z)-.02,z,yaw],a,th:-.45,w:0,fill:0,state:0};
    const W2=(lx,ly,lz)=>[x+lx*Math.cos(yaw)-lz*Math.sin(yaw),SHISHI.xf[1]+ly,z+lx*Math.sin(yaw)+lz*Math.cos(yaw)];SHISHI.W=W2;
    const b=W2(-.62,0,0);colliders.push([b[0],b[2],.42]);const q=W2(-.9,0,0);colliders.push([q[0],q[2],.15])}
+  // The flat sitting stone (a flat-topped boulder, seed fixed) and the bell frame's posts and the rake's stake to walk round
+  A.push(SEAT[0],groundH(SEAT[0],SEAT[1])+.1,SEAT[1],0);B.push(.4,.55,.34,20.437);colliders.push([SEAT[0],SEAT[1],.42]);
+  {const c=Math.cos(BELL[2]),s=Math.sin(BELL[2]);for(const z of[-.42,.42])colliders.push([BELL[0]-z*s,BELL[1]+z*c,.12])}
+  colliders.push([RAKE[0],RAKE[1],.08]);
   return{A:new Float32Array(A),B:new Float32Array(B),n:A.length/4};
 }
 
@@ -4231,6 +4367,9 @@ function init(){
   meshes.lantern=mesh([[0,3,lan.pos],[1,3,lan.nor],[2,1,lan.emit]]);meshes.lanternN=lan.pos.length/3;
   {const sg=shishiGeometry();meshes.shS=mesh([[0,3,sg.S.pos],[1,3,sg.S.nor],[2,1,sg.S.mat],[3,3,sg.S.t]]);meshes.shSN=sg.S.pos.length/3;
    meshes.shR=mesh([[0,3,sg.R.pos],[1,3,sg.R.nor],[2,1,sg.R.mat],[3,3,sg.R.t]]);meshes.shRN=sg.R.pos.length/3}
+  {const bg=bellGeometry(),pm=g=>({m:mesh([[0,3,g.pos],[1,3,g.nor],[2,1,g.mat],[3,3,g.t]]),n:g.pos.length/3});
+   meshes.bellF=pm(bg.F);meshes.bellB=pm(bg.B);meshes.rake=pm(bg.R);
+   const yF=groundH(BELL[0],BELL[1])-.02,yR=groundH(RAKE[0],RAKE[1])-.01;meshes.bellX=[BELL[0],yF,BELL[1],BELL[2]];meshes.rakeX=[RAKE[0],yR,RAKE[1],RAKE[2]]}
   {const fg=fallGeometry();meshes.fall=mesh([[0,3,fg.pos],[1,3,fg.nor],[2,2,fg.uv],[3,2,fg.k]],fg.idx)}
   const n=10+PETALS+BURST+FLOATERS+STRIDERS;
   meshes.flat=mesh([[0,3,dsc.pos],[3,4,new Float32Array(n*4),1,1],[4,4,new Float32Array(n*4),1,1]],dsc.idx);
@@ -4644,8 +4783,8 @@ function fillDynamic(L){
     if(S.state===2){const p=S.W(-.55,.3,0);put4(dA,j,p[0],p[1]+.03,p[2],9);put4(dB,j,.02,.06,.02,0);j++}}
   upload(meshes.dyn,3,dA);upload(meshes.dyn,4,dB);meshes.dynN=j;
   // Your own body, drawn only into the shadow map, so you see your shadow on the moss when the sun is behind you
-  {const g=Math.max(groundH(player.x,player.z),0),fx=Math.sin(player.yaw)*.06,fz=Math.cos(player.yaw)*.06,sw=Math.sin(player.bob)*.05;
-   const bA=DB.bA;put4(bA,0,player.x-fx,g+1.08,player.z-fz,7);put4(bA,1,player.x,g+1.55,player.z,7);put4(bA,2,player.x-fx*2+sw*fx*8,g+.45,player.z-fz*2+sw*fz*8,7);put4(bA,3,player.x-fx,g+1.25,player.z-fz,7);
+  {const sk=ACTS.sit.k,g=Math.max(groundH(player.x,player.z),0)-.38*sk,fx=Math.sin(player.yaw)*.06,fz=Math.cos(player.yaw)*.06,sw=Math.sin(player.bob)*.05;
+   const bA=DB.bA;put4(bA,0,player.x-fx,g+1.08,player.z-fz,7);put4(bA,1,player.x,g+1.55,player.z,7);put4(bA,2,player.x-fx*2+sw*fx*8+fx*6*sk,g+.45+.3*sk,player.z-fz*2+sw*fz*8+fz*6*sk,7);put4(bA,3,player.x-fx,g+1.25,player.z-fz,7);
    upload(meshes.body,3,bA);upload(meshes.body,4,DB.bB)}
   // Water lily flowers, bobbing gently on their pads
   const{wA,wB}=DB;let nf=0;
@@ -4706,8 +4845,13 @@ function drawFall(c){
   if(c.uShadowPass||!meshes.fall)return;
   use(progs.fall,c);gl.bindVertexArray(meshes.fall.vao);gl.drawElements(gl.TRIANGLES,meshes.fall.count,gl.UNSIGNED_INT,0);
 }
+// The bell, its frame and the rake (shadow map: pr is the depth-only copy)
+function drawBell(c,pr){
+  if(!meshes.bellF)return;const d=(k,x,pv)=>{use(pr,{...c,uXform:x,uPivot:pv});gl.bindVertexArray(meshes[k].m.vao);gl.drawArrays(gl.TRIANGLES,0,meshes[k].n)};
+  d('bellF',meshes.bellX,[0,0,0,0]);d('bellB',meshes.bellX,[0,BELL_HY,0,ACTS.bell.th]);d('rake',meshes.rakeX,[0,0,0,0]);
+}
 function drawShishi(c){
-  drawFall(c);
+  drawFall(c);drawBell(c,progs.prop);
   if(!SHISHI||!meshes.shS)return;
   const sv=[SHISHI.fill,0,SHISHI.pour==null?99:time-SHISHI.pour,0];
   use(progs.prop,{...c,uXform:SHISHI.xf,uPivot:[0,0,0,0],uShishi:sv});gl.bindVertexArray(meshes.shS.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.shSN);
@@ -4809,6 +4953,7 @@ function shadowDynamic(c){
   if(SHISHI&&meshes.shS){const pp=zProg('propZ',PROP_VS);
     use(pp,{...c,uXform:SHISHI.xf,uPivot:[0,0,0,0],uShishi:[SHISHI.fill,0,SHISHI.pour==null?99:time-SHISHI.pour,0]});gl.bindVertexArray(meshes.shS.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.shSN);
     use(pp,{...c,uXform:SHISHI.xf,uPivot:[-.1,.55,0,SHISHI.th]});gl.bindVertexArray(meshes.shR.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.shRN)}
+  drawBell(c,zProg('propZ',PROP_VS));
   use(zProg('koiZ',KOI_VS),c);gl.bindVertexArray(meshes.koi.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.koi.count,gl.UNSIGNED_INT,0,Math.min(MAX_KOI,G.koi.length));
   if(meshes.flyNS){use(progs.fly,c);gl.bindVertexArray(meshes.fly.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.fly.count,gl.UNSIGNED_INT,0,meshes.flyNS)}
   if(meshes.flowerN){use(zProg('flowerZ',FLOWER_VS),{...c,uClose:meshes.flowerClose});gl.bindVertexArray(meshes.flower.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.flower.count,gl.UNSIGNED_INT,0,meshes.flowerN)}
@@ -5067,7 +5212,7 @@ function frame(now){
   update(dt);hud(dt);audioTick(dt);
 
   const sp=Math.hypot(player.vx,player.vz),cp=Math.cos(player.pitch);
-  const eye=[player.x,groundH(player.x,player.z)+EYE+Math.sin(player.bob*2)*.022*Math.min(1,sp/WALK),player.z];
+  const eye=[player.x,groundH(player.x,player.z)+EYE-.38*ACTS.sit.k+Math.sin(player.bob*2)*.022*Math.min(1,sp/WALK),player.z];
   const look=[eye[0]+Math.sin(player.yaw)*cp,eye[1]+Math.sin(player.pitch),eye[2]+Math.cos(player.yaw)*cp];
   const asp=cv.width/cv.height,fov=asp<1?1.22:.92,view=lookAt(eye,look,[0,1,0]),VP=mul(perspective(fov,asp,.05,400),view.m);
   lastView={eye,view,fov,asp};
@@ -5081,7 +5226,7 @@ function frame(now){
   const lightVP=shadowBegin(mul(ortho(15,1,90),lv.m),L.key);
   const lan=[LANTERN[0],LANTERN[1]+.78,LANTERN[2]];
   const common={uClip:0,uTime:time,uSunDir:L.sun,uLightDir:L.key,uLightCol:L.col,uCamPos:eye,uFog:P.f,uHdr:FMT.hdr,uGlow:L.glow,uClarity:G.clarity,uLantern:lan,uLightVP:lightVP,uRain:W.rain,uShake:ACTS.shakeU,uFallZ:FALL.z,uPcss:QUALITY[P.q].pcss&&SHADOW.raw?1:0,uFrame:TAA.on?TAA.n+1:0,uSkyOn:SKYLUT?1:0,uSkyLut:{tex:SKYLUT?SKYLUT.t:SIM.zero.t,unit:9},uMatA:{tex:MAT.a,unit:6,arr:1},uMatB:{tex:MAT.b,unit:7,arr:1},uAO:{tex:AO.t,unit:4},uMist:L.mist,uStrid:stridU,uLan:lanU};
-  common.uWet=W.wet;
+  common.uWet=W.wet;common.uRake=ACTS.rake.U;
   fillDynamic(L);
 
   // 0. Rebuild the sky table when the sun has moved
@@ -5300,7 +5445,8 @@ function plop(f0,f1,dur,vol){
 // =====================================================================
 const PAPER_MAX=5,STONES_MAX=3;
 const ACTS={q:[],eaten:0,fed:[],pa:null,golden:false,fedSaid:false,lamp:0,lampK:0,gN:0,night:0,sy:1,
-  shakeU:new Float32Array(4),shT:9,shD:[0,1],burst:0,crown:null,stones:[],ffOwn:0,ffWait:2,ffPick:null,paper:null};
+  shakeU:new Float32Array(4),shT:9,shD:[0,1],burst:0,crown:null,stones:[],ffOwn:0,ffWait:2,ffPick:null,paper:null,
+  bell:{th:0,w:0},rake:{t:-1,f:99,U:new Float32Array([RAKE[3],RAKE[4],0,0])},sit:{on:false,e:0,k:0,from:null,back:null}};
 // How far into the evening it is: 0 by day, 1 once the sun is down near the horizon (the lanterns and fireflies' dusk)
 const dusk=()=>1-smooth(.04,.3,ACTS.sy);
 const lampLit=()=>ACTS.lamp>0||(ACTS.lamp===0&&ACTS.gN>.15);
@@ -5437,7 +5583,7 @@ function updateStones(dt){
 }
 // ---- Every frame (called from update) ----
 function actUpdate(dt){
-  actSetup();if(!ACTS.crown)return;
+  updateNew(dt);actSetup();if(!ACTS.crown)return;
   const dk=dusk();
   // The stone lantern's candle: lighting it flares up over half a second; lit by hand it burns, flickering, even by day
   if(ACTS.lamp){const tg=ACTS.lamp>0?Math.max(ACTS.gN,.3+.35*dk)*(1+.08*Math.sin(time*13.3)*Math.sin(time*4.7)+.04*Math.sin(time*29.1)):0;
@@ -5484,6 +5630,63 @@ function actUpdate(dt){
       if(v){v.own=1;v.vt=0;own++}}}
   ACTS.ffOwn=own;ACTS.ffPick=v&&v.own===1&&Math.hypot(v.x-player.x,v.z-player.z)<1.2?v:null;
 }
+// ---- The temple bell: pull its rope and it swings and rings, a long soft tone that dies away over many seconds ----
+// A small bronze bell's partials (ratio to the strike note, level, seconds to die away, beat in Hz): the hum an octave down,
+// the prime, a minor-third tierce, the quint, the nominal and a few faint upper ones; each is a pair of tones a little apart,
+// so the note slowly beats and wavers as a real bell's does
+const BELL_PART=[[.5,.5,13,.3],[1,.7,10,.55],[1.19,.28,7,.8],[1.5,.16,5,.5],[2,.32,4.5,1.1],[2.51,.11,3,1.3],[3.01,.07,2.2,1.7],[4.16,.045,1.4,2.2],[5.43,.025,.9,2.7]];
+function bellRing(v,delay){
+  if(!A.c||!P.s)return;const c=A.c,t=c.currentTime+.02+(delay||0),hx=BELL[0],hz=BELL[1],d=Math.hypot(hx-player.x,hz-player.z),vol=v*.15/(1+d*.22),f0=277;
+  const lp=c.createBiquadFilter();lp.type='lowpass';lp.frequency.value=2600+1400*v;lp.Q.value=.5;lp.connect(A.out);
+  for(const[r,a,dec,bt]of BELL_PART)for(const sg of[-1,1]){const o=c.createOscillator(),g=c.createGain(),lv=vol*a*.5;
+    o.type='sine';o.frequency.value=f0*r+sg*bt*.5;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(lv,t+.012);g.gain.exponentialRampToValueAtTime(lv*.3,t+dec*.22);g.gain.exponentialRampToValueAtTime(.0001,t+dec);
+    o.connect(g).connect(lp);o.start(t);o.stop(t+dec+.05)}
+  sfxNoise('lowpass',700,.8,.09,.05*v,[hx,1.4,hz],delay);   // the clapper's dull knock under the tone
+}
+function actBell(){
+  const B=ACTS.bell,c=Math.cos(BELL[2]),s=Math.sin(BELL[2]),side=(player.x-BELL[0])*c+(player.z-BELL[1])*s;
+  B.w+=(side>0?-1:1)*1.5;bellRing(1,0);bellRing(.32,.55);
+  return{msg:'The bell rings out, long and soft',moment:'bell'};
+}
+// ---- The gravel: rake fresh waves into it beside the rake's stake (GROUND_FS, uRake); they spread in over a second and stay ----
+function actRake(){
+  const R=ACTS.rake,first=R.t<0;if(first)R.t=0;R.f=0;
+  sfxNoise('bandpass',2300,.7,1.3,.07,[RAKE[3],.1,RAKE[4]],0,11);sfxNoise('bandpass',1500,.9,1.1,.04,[RAKE[3],.1,RAKE[4]],.25,8);
+  return{msg:first?'You rake fresh waves into the gravel':'You rake the waves fresh again',moment:'rake'};
+}
+// ---- Sitting on the flat stone: you settle onto it facing the pond and the day runs past (about a minute for a whole day,
+// faster through the dead of night, slower through the golden hours), until you use it again or move ----
+const TL_K=.0222;
+const moveHeld=()=>['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright'].some(k=>keys.has(k))||Math.hypot(stick.dx,stick.dy)>.3;
+function actSit(){
+  const S=ACTS.sit;
+  if(S.on){S.on=false;S.e=0;S.from=[player.x,player.z,player.yaw,player.pitch];sfxNoise('lowpass',380,.7,.2,.03,[SEAT[0],.3,SEAT[1]]);return{msg:'You stand and stretch'}}
+  if(moveHeld())return{};
+  // where to step back to: just off the stone toward where you came from (round it if that is blocked)
+  let a=Math.atan2(player.z-SEAT[1],player.x-SEAT[0]),back=null;
+  for(let k=0;k<12&&!back;k++){const b=a+(k&1?1:-1)*Math.ceil(k/2)*.5,x=SEAT[0]+Math.cos(b)*.75,z=SEAT[1]+Math.sin(b)*.75;if(!blocked(x,z))back=[x,z]}
+  S.on=true;S.e=0;S.from=[player.x,player.z,player.yaw,player.pitch];S.back=back||[player.x,player.z];
+  sfxNoise('lowpass',420,.7,.25,.035,[SEAT[0],.3,SEAT[1]]);
+  return{msg:'You sit on the flat stone and watch the day go by',moment:'sit'};
+}
+function updateNew(dt){
+  // The bell: a damped pendulum (about a second to a swing), in small steps
+  const B=ACTS.bell;for(let i=0;i<4;i++){const h=dt/4;B.w+=(-30*Math.sin(B.th)-.7*B.w)*h;B.th+=B.w*h}
+  // The raked patch: spreads over about a second, then its freshness fades over a minute or so
+  const R=ACTS.rake;if(R.t>=0){R.t+=dt;R.f+=dt;R.U[2]=smooth(0,1.1,R.t);R.U[3]=Math.exp(-R.f/25)}
+  // Sitting and standing: ease onto the stone (or back off it) over about a second; the eye drops as you sit
+  const S=ACTS.sit;S.k+=((S.on?1:0)-S.k)*Math.min(1,dt*3);
+  if(S.from){S.e+=dt;const u=smooth(0,S.on?1.1:.7,S.e),f=S.from,to=S.on?[SEAT[0],SEAT[1],SEAT[2],-.1]:[S.back[0],S.back[1],f[2],f[3]];
+    if(S.on||u<1){player.x=f[0]+(to[0]-f[0])*u;player.z=f[1]+(to[1]-f[1])*u;player.vx=player.vz=0;
+      if(S.on&&S.e<1.4){player.yaw=f[2]+angDiff(to[2],f[2])*u;player.pitch=f[3]+(to[3]-f[3])*u}}
+    if(!S.on&&u>=1)S.from=null}
+  if(S.on&&S.e>1.1){
+    if(moveHeld())return actEvent(actSit().msg);
+    // the day goes by
+    const sy=ACTS.sy,m=(1+1.6*smooth(-.08,-.4,sy))*(1-.4*smooth(.35,.06,sy)*smooth(-.12,.02,sy));
+    P.t+=TL_K*m*dt;if(P.t>=5/3)P.t-=5/3}
+}
 window.ACT={
   spots(){
     actSetup();const out=[];if(!ACTS.crown)return out;
@@ -5493,16 +5696,26 @@ window.ACT={
     out.push({id:'cherry',name:'the cherry tree',verb:'Shake',x:CHERRY[0],y:ACTS.crown.y,z:CHERRY[1],r:2.2});
     out.push({id:'paper',name:'a paper lantern',verb:'Float',x:P0.x,y:P0.y,z:P0.z,r:1.6});
     if(f)out.push({id:'firefly',name:'the firefly',verb:'Catch',x:f.x,y:f.y,z:f.z,r:1.2});
+    const gb=groundH(BELL[0],BELL[1]),gs=groundH(SEAT[0],SEAT[1]),gr=groundH(RAKE[0],RAKE[1]);
+    out.push({id:'bell',name:'the temple bell',verb:'Ring',x:BELL[0],y:gb+1.55,z:BELL[1],r:1.8});
+    out.push({id:'rake',name:'the gravel',verb:'Rake',x:RAKE[0],y:gr+.7,z:RAKE[1],r:1.7});
+    out.push({id:'sit',name:'on the flat stone',verb:'Sit',x:SEAT[0],y:gs+.45,z:SEAT[1],r:1.7});
+    // Sitting, the one thing in reach is getting up again
+    if(ACTS.sit.on)return[{id:'sit',name:'up',verb:'Stand',x:player.x,y:gs+.45,z:player.z,r:3}];
     return out;
   },
   use(id){
     actSetup();if(!ACTS.crown)return{};
-    const r=id==='shishi'?actShishi():id==='lantern'?actLantern():id==='cherry'?actCherry():id==='paper'?actPaper():id==='firefly'?actFirefly():{};
+    if(ACTS.sit.on&&id!=='sit')return actReturn({});
+    const r=id==='shishi'?actShishi():id==='lantern'?actLantern():id==='cherry'?actCherry():id==='paper'?actPaper():id==='firefly'?actFirefly():
+      id==='bell'?actBell():id==='rake'?actRake():id==='sit'?actSit():{};
     return actReturn(r);
   },
   water:actWater,
   skip:actSkip,
-  tick(dt){}
+  tick(dt){},
+  // true while you sit on the flat stone (the game shows "Tap to stand" and stands you up when you move)
+  get sitting(){return ACTS.sit.on}
 };
 
 // =====================================================================
@@ -5510,17 +5723,23 @@ window.ACT={
 // =====================================================================
 const $=id=>document.getElementById(id);
 let toastT=0,toastQ=[],jDoneT=0,jFlashT=0,promptKey='',aimSpot=null;
-// The journal: eight moments to find around the garden. The keys are the ones window.ACT hands back.
+// The journal: the moments to find around the garden. The keys are the ones window.ACT hands back; a save keeps whichever
+// keys it found, so adding moments never loses old ones. Counts and the reward card go by the list's length.
 const JRNL=[
   ['shishi','Bamboo knock','Tip the bamboo fountain'],
   ['lantern','Lantern light','Light the stone lantern'],
+  ['bell','Temple bell','Ring the temple bell'],
   ['petals','Falling petals','Shake the cherry tree'],
+  ['rake','Raked gravel','Rake the gravel'],
   ['paper','Paper lantern','Float a paper lantern from the bank'],
   ['feed','Feeding time','Tap nearby water to feed the koi'],
   ['skip','Skipping stone','Tap far water to skip a stone'],
+  ['sit','A day goes by','Sit and watch the day go by'],
   ['firefly','Firefly','Cup a firefly after dark'],
   ['golden','The golden koi','Feed the koi until a golden one comes'],
 ];
+const NWORD=['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen'];
+const nWord=n=>NWORD[n]||String(n);
 const JNAME=Object.fromEntries(JRNL.map(m=>[m[0],m[1]]));
 // Water taps: food goes to water close at hand, a pebble goes to water further out
 const TOSS_R=5,SKIP_R=12;
@@ -5531,6 +5750,8 @@ function hud(dt){
   if(jDoneT>0&&(jDoneT-=dt)<=0)$('done').hidden=false;
   try{window.ACT?.tick?.(dt)}catch(e){}
   findAimSpot();
+  // The marker and a photo are done just after the frame that is being drawn now (see afterFrame)
+  if(aimSpot||markOn||photoReq)afterFrameSoon();
 }
 function toast(msg,next){
   if(!msg)return;
@@ -5548,7 +5769,10 @@ function syncJournal(){
   if(!(jFlashT>0))$('jcount').textContent='Moments '+n+'/'+JRNL.length;
   $('jnl').classList.toggle('all',n===JRNL.length);
   $('jlist').innerHTML=JRNL.map(([k,name,hint])=>`<li class="${f.includes(k)?'got':''}"><i></i><b>${name}</b><small>${hint}</small></li>`).join('');
-  $('jline').hidden=!n;$('jline').textContent=n===JRNL.length?'All eight moments found.':'Your journal: '+n+' of 8 moments found.';
+  const all=nWord(JRNL.length);
+  $('jline').hidden=!n;$('jline').textContent=n===JRNL.length?'All '+all+' moments found.':'Your journal: '+n+' of '+JRNL.length+' moments found.';
+  $('slead').textContent='A quiet garden to wander. Find all '+all+' moments.';
+  $('dlead').textContent='You found all '+all+' moments. Stay as long as you like.';
 }
 function jFound(key){
   if(!key||!JNAME[key]||P.found.includes(key))return false;
@@ -5577,9 +5801,13 @@ function actCall(fn,...a){try{return actResult(window.ACT?.[fn]?.(...a))}catch(e
 if(window.ACT)window.ACT.onMoment=e=>actResult(e);
 
 // ---- Things to use: the nearest spot in reach that the player is roughly facing ----
+const sitting=()=>!!window.ACT?.sitting;
+const STAND={id:'sit',verb:'Stand',name:'',stand:true};
 function findAimSpot(){
   let best=null,bs=1e9;
-  if(inPlay()&&!paused()&&!$('jnl').open&&$('done').hidden&&window.ACT?.spots){
+  const live=inPlay()&&!paused()&&!$('jnl').open&&$('done').hidden&&!photo;
+  if(live&&sitting())best=STAND;
+  else if(live&&window.ACT?.spots){
     let list=[];try{list=window.ACT.spots()||[]}catch(e){}
     const fx=Math.sin(player.yaw),fz=Math.cos(player.yaw);
     for(const s of list){const dx=s.x-player.x,dz=s.z-player.z,d=Math.hypot(dx,dz);if(d>(s.r||1.5))continue;
@@ -5590,14 +5818,63 @@ function findAimSpot(){
   const key=best?best.id+'|'+best.verb+'|'+best.name:'';
   if(key!==promptKey){promptKey=key;const el=$('prompt');
     if(best){const what=(best.verb+' '+best.name).trim(),low=what.charAt(0).toLowerCase()+what.slice(1);
-      el.innerHTML=(mobile?'Tap to ':'Click or press <kbd>E</kbd> to ')+low}
+      el.innerHTML=(mobile?'Tap to ':'Click or press <kbd>E</kbd> to ')+low.trim()}
     el.classList.toggle('on',!!best)}
 }
-function useAimSpot(){if(aimSpot){actCall('use',aimSpot.id);return true}return false}
+function useAimSpot(){if(sitting()&&inPlay()){actCall('use','sit');return true}if(aimSpot){actCall('use',aimSpot.id);return true}return false}
+// Walking off while sitting stands the player up first
+function standUp(){if(sitting()&&inPlay()&&!photo)actCall('use','sit')}
+
+// ---- Target marker: a soft ring over the spot in reach, projected with the frame's own camera ----
+let markOn=false,afterQ=false;
+function afterFrameSoon(){if(!afterQ){afterQ=true;requestAnimationFrame(afterFrame)}}
+// Asked for from inside frame(), this runs on the next display frame right after frame() itself, so the ring follows the
+// picture without lag and a photo reads the canvas before the browser clears it
+function afterFrame(){afterQ=false;placeMark();if(photoReq)takePhoto()}
+function placeMark(){
+  const s=aimSpot&&!aimSpot.stand?aimSpot:null,el=$('mark');let on=false;
+  if(s&&lastView){
+    const{eye,view,fov,asp}=lastView,t=Math.tan(fov/2),d=[s.x-eye[0],(s.y||0)+.32-eye[1],s.z-eye[2]];
+    const fz=-(d[0]*view.z[0]+d[1]*view.z[1]+d[2]*view.z[2]);
+    if(fz>.1){
+      const sx=(d[0]*view.x[0]+d[1]*view.x[1]+d[2]*view.x[2])/(fz*t*asp),sy=(d[0]*view.y[0]+d[1]*view.y[1]+d[2]*view.y[2])/(fz*t);
+      const r=cv.getBoundingClientRect(),px=r.left+(sx*.5+.5)*r.width,py=r.top+(.5-sy*.5)*r.height;
+      if(px>16&&px<r.left+r.width-16&&py>16&&py<r.top+r.height-16){on=true;el.style.transform=`translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`}
+    }
+  }
+  if(on!==markOn){markOn=on;el.classList.toggle('on',on)}
+}
+
+// ---- Photo mode: hide everything but the garden; Save photo downloads the canvas as a PNG ----
+let photo=false,photoReq=false,photoDimT=0;
+function setPhoto(on){
+  if(on&&!inPlay())return;
+  photo=on;document.body?.classList.toggle('photo',on);$('photobar').hidden=!on;
+  if(on){$('panel').open=false;$('jnl').open=false;photoDim(false)}
+  else{clearTimeout(photoDimT);document.activeElement?.blur?.()}
+}
+// The bar fades back after a moment so it does not sit in the view while framing a shot
+function photoDim(dim){const b=$('photobar');b.classList.toggle('dim',dim);clearTimeout(photoDimT);if(!dim)photoDimT=setTimeout(()=>photoDim(true),2500)}
+function savePhoto(){photoReq=true;afterFrameSoon()}
+function takePhoto(){
+  photoReq=false;
+  const d=new Date(),z=n=>String(n).padStart(2,'0'),name=`koi-pond-${d.getFullYear()}${z(d.getMonth()+1)}${z(d.getDate())}-${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}.png`;
+  const fl=$('flash');fl.classList.add('on');setTimeout(()=>fl.classList.remove('on'),60);
+  const give=url=>{const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove()};
+  // Inside Claude the page saves through the downloads capability; elsewhere a plain download link
+  const viaClaude=b=>DL.save({filename:name,data:b}).then(r=>{if(r?.status==='saved')toast('Photo saved')}).catch(e=>{if(e?.code!=='declined')toast("Couldn't save the photo here")});
+  try{
+    if(cv.toBlob)cv.toBlob(b=>{if(!b)return;if(DL)return viaClaude(b);const u=URL.createObjectURL(b);give(u);setTimeout(()=>URL.revokeObjectURL(u),30000)},'image/png');
+    else give(cv.toDataURL('image/png'));
+  }catch(e){console.warn(e)}
+}
+let DL=null;try{window.claude?.use?.('downloads')?.then(d=>{DL=d}).catch(()=>{})}catch(_){}
 function tap(x,y){
   if(paused()){$('panel').open=false;return}
   if($('jnl').open){$('jnl').open=false;return}
+  if(photo){photoDim(!$('photobar').classList.contains('dim'));return}
   if(!lastView||!inPlay())return;
+  if(sitting()){actCall('use','sit');return}
   const r=cv.getBoundingClientRect(),nx=(x-r.left)/r.width*2-1,ny=1-(y-r.top)/r.height*2;
   const{eye,view,fov,asp}=lastView,t=Math.tan(fov/2);
   const d=norm([0,1,2].map(i=>-view.z[i]+nx*t*asp*view.x[i]+ny*t*view.y[i]));
@@ -5627,7 +5904,7 @@ cv.addEventListener('pointerdown',e=>{audioWake();idle=0;
 });
 cv.addEventListener('pointermove',e=>{
   if(e.pointerId===stick.id){let dx=(e.clientX-stick.ox)/50,dy=(e.clientY-stick.oy)/50;const m=Math.hypot(dx,dy);if(m>1){dx/=m;dy/=m}
-    stick.dx=dx;stick.dy=dy;$('knob').style.transform=`translate(${dx*34}px,${dy*34}px)`;idle=0;return}
+    stick.dx=dx;stick.dy=dy;$('knob').style.transform=`translate(${dx*34}px,${dy*34}px)`;idle=0;if(Math.hypot(dx,dy)>.3)standUp();return}
   const p=ptrs.get(e.pointerId);if(!p)return;
   const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
   p.moved=Math.max(p.moved,Math.hypot(e.clientX-p.sx,e.clientY-p.sy));
@@ -5642,15 +5919,17 @@ const up=e=>{
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 const typing=e=>e.target&&/INPUT|BUTTON|SELECT|TEXTAREA|SUMMARY/.test(e.target.tagName);
 addEventListener('keydown',e=>{if(typing(e))return;const k=e.key.toLowerCase();
-  if(/^(w|a|s|d|shift|arrowup|arrowdown|arrowleft|arrowright)$/.test(k)){keys.add(k);if(k.startsWith('arrow'))e.preventDefault();audioWake()}
+  if(/^(w|a|s|d|shift|arrowup|arrowdown|arrowleft|arrowright)$/.test(k)){keys.add(k);if(k.startsWith('arrow'))e.preventDefault();audioWake();if(k!=='shift')standUp()}
   if(!inPlay()){if(k==='enter'&&!$('start').hidden){e.preventDefault();audioWake();startGame()}return}
+  if(k==='p'&&!e.repeat){setPhoto(!photo);return}
+  if(photo){if(k===' '||k==='enter'){e.preventDefault();if(!e.repeat)savePhoto()}return}
   if(k==='e'&&!e.repeat){audioWake();useAimSpot()}
   // Space uses what is in front of you, or tosses at the water under the aim dot
   if(k===' '){e.preventDefault();audioWake();if(!e.repeat&&!useAimSpot()){const r=cv.getBoundingClientRect();tap(r.left+r.width/2,r.top+r.height/2)}}});
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 addEventListener('blur',()=>{keys.clear();stick.id=null;stick.dx=stick.dy=0;setStick(false)});
 if(mobile)$('stick').hidden=false;
-else $('howto').innerHTML='<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, drag to look. Click things or press <kbd>E</kbd> to use them.';
+else $('howto').innerHTML='<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, drag to look. Click things or press <kbd>E</kbd> to use them, <kbd>P</kbd> for a photo.';
 
 // ---- Panel ----
 const QHINT={low:'fastest',med:'for phones',high:'for laptops',ultra:'for desktop graphics'};
@@ -5678,7 +5957,10 @@ $('resetJ').addEventListener('click',()=>{const b=$('resetJ'),now=performance.no
   if(now-jResetT>3000){jResetT=now;b.textContent='Tap again to clear';setTimeout(()=>{b.textContent='Reset journal'},3000);return}
   jResetT=0;b.textContent='Reset journal';P.found=[];jDoneT=0;$('done').hidden=true;save();syncJournal();toast('Journal cleared')});
 $('resetLook').addEventListener('click',()=>{Object.assign(P,LOOK0);syncUI();save()});
-addEventListener('keydown',e=>{if(e.key==='Escape'){const p=$('panel');p.open=!p.open;if(!p.open)document.activeElement?.blur?.()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(photo){setPhoto(false);return}const p=$('panel');p.open=!p.open;if(!p.open)document.activeElement?.blur?.()}});
+$('cam').addEventListener('click',()=>setPhoto(true));
+$('snap').addEventListener('click',e=>{e.stopPropagation();savePhoto();photoDim(false)});
+$('unphoto').addEventListener('click',()=>setPhoto(false));
 
 function start(saved){
   let stored={};try{stored=JSON.parse(localStorage.getItem('koi-pond')||'{}')}catch(e){}
