@@ -320,16 +320,18 @@ float shadowMap(vec3 p, vec3 n){
   for(int i=0; i<8; i++) sum += texture(uShadow, vec3(s.xy + rot*K[i]*tx*rad, z));
   return sum*.125;
 }
-// Animated caustic network on the pond floor and on the koi's backs.
+// Animated caustic network on the koi's backs: the same drifting cell-edge net as the pond floor (p is the point where the
+// sunlight entered the water, times 3), bright thin lines with dark gaps between them, averaging about 1
 float caustic(vec2 p){
-  vec2 i = p; float c = 1., inten = .005, t = uTime*.5 + 23.;
-  for(int n=0; n<4; n++){
-    float tt = t*(1. - 3.5/float(n+1));
-    i = p + vec2(cos(tt-i.x) + sin(tt+i.y), sin(tt-i.y) + cos(tt+i.x));
-    c += 1./length(vec2(p.x/(sin(i.x+tt)/inten), p.y/(cos(i.y+tt)/inten)));
+  vec2 sp = p*(1./3.); float t = uTime;
+  vec2 w = vec2(noise(sp*2.5 + t*.35), noise(sp*2.5 + 17. - t*.3)) - .5, q = sp*3.2 + w*1.4;
+  vec2 i = floor(q), f = fract(q); float f1 = 9., f2 = 9.;
+  for(int y = -1; y <= 1; y++) for(int x = -1; x <= 1; x++){
+    vec2 g = vec2(x, y); float h = hash(i + g), h2 = fract(h*37.17);
+    vec2 r = g + .5 + .38*vec2(sin(t*(.6 + .5*h2) + 6.28*h), cos(t*(.5 + .6*h) + 6.28*h2)) - f;
+    float dd = dot(r, r); f2 = dd < f1 ? f1 : min(f2, dd); f1 = min(f1, dd);
   }
-  c = 1.17 - pow(c/4., 1.4);
-  return clamp(pow(abs(c), 8.), 0., 3.);
+  return exp(-(sqrt(f2) - sqrt(f1))/.09)*4.85;
 }
 // Physically based shading: GGX specular, Fresnel, sky reflection and ambient occlusion.
 vec3 shade(vec3 alb, float rough, float ao, vec3 n, vec3 p, float sh, float wrap);
@@ -419,11 +421,18 @@ void main(){
     sR += T*dd.x*dt; sM += T*dd.y*dt; sMS += T*(bR*dd.x + bM*dd.y)*dt;
   }
   vec3 c = (sR*bR*pR + sM*bM*pM + sMS*.1193662)*12.;
-  // Golden hour grade: with the sun low, haze glows apricot toward it and a dusty rose away from it,
-  // over a band much wider than bare single scattering gives, while the zenith deepens
-  float gold = smoothstep(.34, .05, uSun.y)*smoothstep(-.1, .0, uSun.y), low = 1. - smoothstep(0., .9, dy), tw = smoothstep(-.1, 1., mu);
-  c *= mix(vec3(1.), mix(vec3(1.16,.86,.96), vec3(1.6,.84,.45), tw*tw), gold*low*low*.9);
-  c *= mix(vec3(1.), vec3(.68,.8,1.05), gold*smoothstep(.2, 1., dy))*(1. - .22*gold);
+  // Golden hour grade, as a sunset photograph shows it: a bright warm band along the horizon (gold toward the sun,
+  // rose away from it), fading up through peach into a deep, saturated blue overhead; bare single scattering
+  // leaves that middle sky a flat grey
+  float gold = smoothstep(.34, .05, uSun.y)*smoothstep(-.1, .0, uSun.y), tw = smoothstep(-.1, 1., mu), t2 = tw*tw;
+  float band = 1. - smoothstep(0., .1 + .22*t2, dy), peach = smoothstep(.02, .14, dy)*(1. - smoothstep(.24, .46, dy)), hi = smoothstep(.3, .85, dy);
+  vec3 gr = mix(vec3(1.), mix(vec3(1.6,1.02,.78), vec3(1.6,1.16,.72), t2), band);
+  gr *= mix(vec3(1.), mix(vec3(1.35,.92,.68), vec3(1.3,.98,.62), t2), peach);
+  gr *= mix(vec3(1.), vec3(.4,.62,1.12), hi);
+  c *= mix(vec3(1.), gr*.84, gold);
+  // and a soft glow of forward-scattered light round the low sun itself
+  float ms = max(mu, 0.);
+  c += vec3(1.,.62,.3)*(pow(ms, 6.)*.25 + pow(ms, 48.)*1.2)*gold;
   o = vec4(c, 1);
 }`;
 const SKY_FS = HEAD + COMMON + `
@@ -437,19 +446,29 @@ void main(){
   c += vec3(1.,.9,.75)*smoothstep(.9994,.9997,s)*40.*smoothstep(-.03,.02,uSunDir.y);
   float night = 1. - smoothstep(-.2,.05,uSunDir.y);
   if(night > 0. && d.y > 0.){
-    vec3 q = d*300.; float h = hash3(floor(q));
-    float tw = .55 + .45*sin(uTime*(3. + 9.*fract(h*91.)) + h*60.)*(1. - smoothstep(.2, .7, d.y));   // low stars twinkle most
-    vec3 scol = mix(vec3(1.,.82,.62), vec3(.75,.85,1.), fract(h*37.));
-    c += scol*smoothstep(.996,1.,h)*(1.-smoothstep(.1,.45,length(fract(q)-.5)))*smoothstep(0.,.2,d.y)*night*4.*tw*(1. - uRain);
-    // The Milky Way: a faint dusty band of unresolved stars with dark lanes, tilted across the sky
+    float vis = night*smoothstep(0., .25, d.y)*(1. - uRain);
+    // The Milky Way: a soft band of unresolved stars tilted across the sky, warmer and brighter toward its core,
+    // mottled with star clouds and split along its length by a dark dust rift
     vec3 gp = normalize(vec3(.35, .55, -.76));
-    float band = exp(-pow(dot(d, gp)/.16, 2.));
+    float gz = dot(d, gp), band = exp(-gz*gz*20.);
     if(band > .01){
-      vec3 dq = d*14.;
-      float dust = noise3(dq)*.6 + noise3(dq*2.7)*.4, lane = smoothstep(.35, .75, noise3(dq*1.6 + 5.));
-      float fine = smoothstep(.985, 1., hash3(floor(d*900.)));
-      c += vec3(.6,.6,.9)*band*(dust*.06*(1. - .6*lane) + fine*.5)*night*smoothstep(.05,.35,d.y)*(1. - uRain);
+      vec3 dq = d*9.;
+      float cl = noise3(dq)*.55 + noise3(dq*2.9)*.45, core = exp(-2.5*dot(d - vec3(.62,.55,.56), d - vec3(.62,.55,.56)));
+      float rift = exp(-pow((gz + .025*(noise3(dq*1.7 + 5.) - .5))/.045, 2.))*smoothstep(.3, .6, cl);
+      c += mix(vec3(.42,.46,.75), vec3(.85,.7,.55), core)*band*(.035 + .09*cl*cl)*(1. + 1.5*core)*(1. - .7*rift)*vis;
     }
+    // Stars: one to a cell of an octahedral grid over the upper sky, its flux from a steep power law (a great many faint,
+    // a handful bright, thicker along the Milky Way), coloured by temperature from blue-white to orange, each drawn as a
+    // soft dot about a pixel across so it neither vanishes nor crawls as the view moves; the low ones twinkle
+    vec2 sg = d.xz/(abs(d.x) + d.y + abs(d.z))*200., si = floor(sg);
+    vec3 sh = vec3(hash(si), hash(si + 17.3), hash(si + 41.9));
+    vec2 so = sg - si - .25 - .5*sh.yz;
+    mat2 J = mat2(dFdx(sg), dFdy(sg)); float dj = determinant(J);
+    vec2 sp = abs(dj) > 1e-9 ? mat2(J[1][1], -J[0][1], -J[1][0], J[0][0])*so/dj : vec2(9.);   // offset in pixels
+    float flux = min(pow(max(sh.x, 1e-4), -.67), 300.)*(1. + 1.5*band);
+    float ts = hash(si + 73.1), sc = .0028*flux*exp(-1.4*dot(sp, sp))*(1. + (.06 + .3*(1. - smoothstep(.1, .5, d.y)))*sin(uTime*(4. + 8.*sh.y) + sh.z*40.));
+    vec3 scol = ts < .18 ? vec3(.72,.82,1.) : ts < .62 ? vec3(.95,.96,1.) : ts < .86 ? vec3(1.,.9,.72) : vec3(1.,.7,.45);
+    c += scol*sc*vis;
     // The moon: a disc with darker seas, a soft halo in the thin haze around it
     vec3 md = -uSunDir; float mc = dot(d, md);
     if(mc > .998){
@@ -471,7 +490,7 @@ void main(){
     vec2 cp = cq*.8 + vec2(uTime*.012, uTime*.004);
     float wn = noise(cp*.9)*6.2832; vec2 q = cp*1.4 + vec2(cos(wn), sin(wn))*.2;
     float cov = mix(.53, .12, uRain), F2 = 0., F = 0.;
-    { vec2 r = q; float a = .5; for(int i = 0; i < 5; i++){ float n = noise(r); F += a*(i == 2 ? abs(n*2. - 1.)*1.15 : n); if(i == 1){ F2 = F; if(F + .32 < cov) break; } r = mat2(1.6,1.2,-1.2,1.6)*r; a *= i < 1 ? .5 : .6; } }
+    { vec2 r = q; float a = .5; for(int i = 0; i < 5; i++){ float n = noise(r); F += a*(i == 2 || i == 3 ? abs(n*2. - 1.)*1.15 : n); if(i == 1){ F2 = F; if(F + .32 < cov) break; } r = mat2(1.6,1.2,-1.2,1.6)*r; a *= i < 1 ? .5 : .6; } }
     // High cirrus far above, seen through the gaps: thin ice combed into streaks by the upper wind, the first to colour at dusk
     float ci = smoothstep(.42, .3, F2)*smoothstep(.03, .3, d.y)*(1. - uRain);
     if(ci > 0.){
@@ -480,7 +499,13 @@ void main(){
       c = mix(c, up*.8 + uLightCol*(.22 + .8*pow(max(sl, 0.), 6.))*(1. + gold), ci*.4);
     }
     float hzn = smoothstep(.008, .3, d.y);
-    float A = smoothstep(cov, cov + .025 + 1.3*fwidth(F2) + .25*uRain, F)*smoothstep(.008, .06, d.y);   // crisp, anti-aliased outline
+    // Slope of the whole density field (every octave) across the deck, from the screen derivatives the hardware already
+    // has: it lights the small cauliflower puffs on each cloud, which the coarse march below is too blurry to catch
+    // (and of its first two octaves, for the broad billows, instead of sampling them again a step toward the light)
+    vec2 qx = dFdx(q), qy = dFdy(q); float qd = qx.x*qy.y - qx.y*qy.x;
+    mat2 iJ = abs(qd) > 1e-12 ? mat2(qy.y, -qy.x, -qx.y, qx.x)/qd : mat2(0.);
+    vec2 gq = iJ*vec2(dFdx(F), dFdy(F)), g2 = iJ*vec2(dFdx(F2), dFdy(F2));
+    float A = smoothstep(cov, cov + .04 + 1.3*fwidth(F2) + .25*uRain, F)*smoothstep(.008, .06, d.y);   // crisp, anti-aliased outline
     if(A > .002){
       float T = smoothstep(cov, cov + .2, F);                                        // optical thickness inside
       // March toward the light across the deck; a high sun lights the tops, which sit toward the zenith on the plane,
@@ -489,18 +514,28 @@ void main(){
       float ly = clamp(uLightDir.y, 0., 1.);
       vec2 sd = (ldir*(1. - ly)*.2 - rad*(.04 + .16*ly))*1.6;
       float occ = smoothstep(cov, cov + .3, F2 + .13)*.5;
-      for(int i = 1; i < 3; i++) occ += smoothstep(cov, cov + .3, fbm(q + sd*float(i)*1.4, 2) + .13);
+      for(int i = 1; i < 3; i++) occ += smoothstep(cov, cov + .3, noise(q + sd*float(i)*1.4)*.5 + .255);   // the field's broad first octave
       float tr = exp(-occ*1.7), powder = 1. - exp(-T*4.);
       // Billows: each lump is lit on the side facing the light, where the density falls away toward it
-      float lump = clamp(.5 + (F2 - fbm(q + sd*.15, 2))*13. + (F - F2 - .13)*5., 0., 1.);
+      float lump = clamp(.5 - dot(g2, sd)*1.95 + (F - F2 - .13)*5., 0., 1.);
+      float gl = dot(gq, normalize(sd + 1e-5));
+      lump = clamp(lump - clamp(gl*.35, -.5, .5)*smoothstep(.12, .35, d.y)*(.3 + .7*tr)*(1. - uRain), 0., 1.);
       // Forward scattering: thin rims glow silver around a cloud near the sun, while its thick core goes dark
       float fw = pow(max(sl, 0.), 8.)*2.5 + pow(max(sl, 0.), 50.)*8.;
-      vec3 amb = up*(1.25 - .55*T)*(.5 + .3*tr + .2*lump)*(1. + .5*gold) + sky0*.12*(1. - .7*gold);
-      vec3 cc = amb + uLightCol*(.9*tr*powder*(.06 + .94*lump*lump)*(1. + .4*fw) + fw*exp(-T*3.)*.5)*(1. - .6*uRain);
-      // Low sun: light filtering through thin cloud warms it to peach and rose
-      cc = mix(cc, cc*vec3(1.08,.95,.92) + uLightCol*.15*(1. - .6*T)*tr*lump, gold);
+      // Dusk: clouds toward the sun catch its reddened light on their undersides and glow orange and rose; those away
+      // from it are lit weakly and take the cool grey-violet of the twilight sky. By moonlight they stay dim and blue-grey,
+      // with silvered edges where they thin out
+      float sunward = smoothstep(-.5, .85, dot(rad, normalize(uSunDir.xz + 1e-4))), lowc = 1. - smoothstep(.04, .45, d.y);
+      vec3 upD = mix(up, vec3(dot(up, vec3(.3,.55,.15)))*vec3(1.05,.9,1.35), .7*gold);
+      vec3 amb = upD*(1.25 - .55*T)*(.5 + .3*tr + .2*lump)*(1. + .5*gold) + sky0*.12*(1. - .7*gold);
+      float lum = dot(uLightCol, vec3(.3,.55,.15)), lk = mix(.72, mix(.22, 1.05, sunward*sunward), gold)*mix(1., .65, night);
+      vec3 lc = mix(uLightCol, lum*mix(vec3(1.4,.55,.75), vec3(1.55,.62,.28), sunward), gold*.8)*lk;
+      vec3 cc = amb + (lc*.9*tr*powder*(.06 + .94*lump*lump)*(1. + .4*fw) + uLightCol*mix(1., .4, night)*fw*exp(-T*3.)*mix(.5, .7, gold))*(1. - .6*uRain);
+      // Low sun: light filtering up through the thin undersides of low clouds toward it warms them to orange and rose
+      cc = mix(cc, cc*vec3(1.08,.95,.92) + lc*(.15*tr*lump + .55*sunward*lowc*(1. - .5*T)*(.4 + .6*lump)), gold);
+      cc += uLightCol*night*exp(-T*4.)*(.12 + .9*pow(max(sl, 0.), 3.))*(1. - uRain);
       // Flat grey bases under thick bodies
-      cc *= mix(1., .58, smoothstep(.3, 1., T)*(1. - tr*.75));
+      cc *= mix(vec3(1.), vec3(.47,.49,.56), smoothstep(.3, 1., T)*(1. - tr*.75));
       // Overcast: one soft grey layer with darker rolls, little direct light
       cc = mix(cc, up*(1.25 - .45*T) + sky0*.2, uRain*.6);
       cc *= 1. - .3*night;                                    // moonlit cloud stays dim
@@ -595,13 +630,26 @@ float turf(vec2 p, float s){
   vec2 q = f - c; float t = clamp(dot(q, d), -.36, .36), dd = length(q - d*t - vec2(-d.y, d.x)*(t + .36)*(t + .36)*(hash(i + s + 7.1) - .5)*1.2);
   return smoothstep(.11, .04, dd*(1. + t*1.6))*(.55 + .45*hash(i + s + 5.))*(.65 + .6*t);
 }
-float lawnDry(vec2 wp){ return smoothstep(.45, .8, noise(wp*.4)*.7 + noise(wp*1.9)*.3)*smoothstep(.6, 2., pondSD(wp)); }
-// Mean blade colour: patches from deep blue-green to sunny yellow-green about a clump across, straw in dry stretches
+float lawnDry(vec2 wp, float sd){ return smoothstep(.45, .8, noise(wp*.4)*.7 + noise(wp*1.9)*.3)*smoothstep(.6, 2., sd); }   // sd: pondSD(wp)
+// Mean blade colour: patches from deep blue-green to sunny yellow-green about a clump across, a little straw in dry
+// stretches (kept green enough that a low orange sun still reads as lit grass, not sand), darker blue-green drifts of
+// clover and a few lighter yellow-green patches of weeds. The broad tint keeps its light and shade but only half its hue
 vec3 lawnCol(vec2 wp, float dry){
   float id = noise(wp*2.3 + 3.7)*.7 + noise(wp*6.1)*.3;
-  vec3 c = mix(vec3(.07,.165,.018), vec3(.24,.30,.035), smoothstep(.2, .85, id));
-  c = mix(c, vec3(.38,.33,.13), dry*.55);
-  return c*mix(vec3(1.), lawnTint(wp), .75);
+  vec3 c = mix(vec3(.06,.155,.022), vec3(.19,.28,.04), smoothstep(.2, .85, id));
+  c = mix(c, vec3(.31,.30,.12), dry*.4);
+  float clo = smoothstep(.6, .78, noise(wp*.8 + 21.)), weed = smoothstep(.68, .85, noise(wp*1.3 + 47.));
+  c = mix(c, vec3(.05,.15,.05), clo*.55);
+  c = mix(c, vec3(.2,.27,.05), weed*.45*(1. - clo));
+  vec3 t = lawnTint(wp); t = mix(vec3(dot(t, vec3(.3,.6,.1))), t, .5);
+  return c*mix(vec3(1.), t, .75);
+}
+// Mown stripes: strips about 1.2 m wide run along S, the blades of each laid one way by the mower and the next the
+// other, so a strip reads lighter looking the way its blades lean and darker looking back against them.
+// Signed lean (+1/-1, soft between strips), faded out on the rough bank and the gravel
+const vec2 STRIPE = vec2(.447, .894);
+float lawnStripe(vec2 wp, float sd){
+  return clamp(sin(dot(wp, vec2(STRIPE.y, -STRIPE.x))*2.618)*4., -1., 1.)*smoothstep(1.3, 2.3, sd);
 }`;
 const GROUND_FS = HEAD + COMMON + LAWN + `
 uniform vec4 uStrid[6]; uniform float uWet;
@@ -653,33 +701,62 @@ vec2 rainRings(vec2 p){
   }
   return acc;
 }
+// Small pebbles lying in bare soil and the trodden path: at most one rounded stone to a 5.5 cm cell, greys and browns,
+// each in a little ring of its own contact shade. Returns albedo and cover; nrm is the dome's tilt, ring the shade
+vec4 pebble(vec2 p, float px, out vec2 nrm, out float ring){
+  vec2 q = p*18., i = floor(q), f = fract(q) - .5;
+  float r = .15 + .17*hash(i + 5.5), on = step(hash(i + 71.), .45);
+  vec2 d = (f - (vec2(hash(i + 3.3), hash(i + 8.1)) - .5)*.28)*vec2(1., 1.25 - .5*hash(i + 9.9));
+  float l = length(d), e = max(.05, px*22.);
+  float m = on*(1. - smoothstep(r - e, r + e, l));
+  nrm = d/r*m*.8;
+  ring = on*(1. - smoothstep(r, r + .16, l))*(1. - m);
+  return vec4(mix(vec3(.25,.24,.22), vec3(.32,.26,.19), hash(i + 13.))*(.5 + .6*hash(i + 17.)), m);
+}
 void main(){
   if(uShadowPass > .5){ o = vec4(0); return; }
   if(uClip > .5 && vP.y < -.01) discard;
   vec3 ng = normalize(vN); float h = vP.y;
   vec2 wp = vP.xz;
   float macro = noise(wp*.35)*.6 + noise(wp*1.3)*.4;
-  vec4 mA, mB, sA, sB; layer(wp/1.6, 0., mA, mB); layer(wp/1.1, 1., sA, sB);
-  // Moss gives way to bare soil near the water, blended by the textures' own heights
-  float mossAmt = smoothstep(.04,.24, h + macro*.08);
-  float wM = clamp((mossAmt*1.5 + mB.b - sB.b*.7 - .55)*5., 0., 1.);
-  vec4 A = mix(sA, mA, wM), B = mix(sB, mB, wM);
-  A.rgb *= .8 + .4*macro;
-  A.rgb *= mix(vec3(1.), lawnTint(wp), mossAmt);
+  float mossAmt = smoothstep(.04,.24, h + macro*.08), sd0 = pondSD(wp), g0 = gravelMask(wp);
+  // The stepping-stone path (the line along which GRASS_BAKE_VS keeps the grass short) is worn to trodden soil and
+  // grit in patches between the short blades
+  float pathX = abs(wp.x - .35 - sin((wp.y + 10.)/.68*1.7)*.22);
+  float worn = 0.;
+  if(pathX < .4 && abs(wp.y + 7.5) < 3.1)
+    worn = .8*(1. - smoothstep(.1, .4, pathX))*smoothstep(-10.6, -10.2, wp.y)*smoothstep(-4.4, -4.8, wp.y)*smoothstep(.35, .75, noise(wp*2.7 + 5.)*.6 + noise(wp*8.3)*.25 + .3 - pathX);
   // Where grass grows, the floor is the lawn itself: blade colour broken by dark gaps between the blades close up
   // (more of them seen from above), filling in to an even carpet with a fine grain further off and edge-on
-  float g0 = gravelMask(wp), gcov = mossAmt*smoothstep(.12, .45, pondSD(wp))*(1. - g0);
+  float gcov = mossAmt*smoothstep(.12, .45, sd0)*(1. - g0)*(1. - worn);
+  // Baked occlusion of the ground (r: sky seen, g: how much of the shade is a tall crown overhead): contact shade,
+  // and the feet of stones and shrubs, where moss grows
+  vec2 au = wp/36. + .5; vec4 aoT = au == clamp(au, 0., 1.) ? texture(uAO, au) : vec4(1., 0., 0., 1.);
+  float gao = aoT.r, rockF = smoothstep(.1, .3, 1. - aoT.r/(1. - .5*aoT.g))*(1. - smoothstep(.05, .2, aoT.g));
+  // Moss gives way to bare soil near the water, blended by the textures' own heights (unseen under a full lawn)
+  vec4 A = vec4(0., 0., 0., .72), B = vec4(.5, .5, .5, 1.); float wM = 1.;
+  if(gcov < .99){
+    vec4 mA, mB, sA, sB; layer(wp/1.6, 0., mA, mB); layer(wp/1.1, 1., sA, sB);
+    wM = clamp((mossAmt*1.5 + mB.b - sB.b*.7 - .55)*5., 0., 1.)*(1. - worn);
+    A = mix(sA, mA, wM); B = mix(sB, mB, wM);
+    A.rgb *= .8 + .4*macro;
+    A.rgb *= mix(vec3(1.), lawnTint(wp), mossAmt*wM);
+    A.rgb *= mix(vec3(1.), vec3(.5,.42,.32), worn);   // trodden earth: darker and browner than the bank's dry soil
+  }
   vec3 dv0 = vP - uCamPos; float dist0 = length(dv0);
   vec2 fw1 = fwidth(wp); float lpx = max(fw1.x, fw1.y);
   // Far turf (past the drawn blades): how far off it is, and how much of it a low sun lights (tops of the tufts only)
   float cfar = gcov*smoothstep(5., 14., dist0), ctip = 1.;
   float away = 1. - smoothstep(-.6, .1, dot(normalize(dv0.xz + 1e-4), normalize(uLightDir.xz + 1e-4)));   // looking away from the sun
+  vec3 la = vec3(0.);
   if(gcov > 0.){
     vec3 cl = lawnClump(wp); vec2 cd = wp - cl.xy;
-    vec3 lc = lawnCol(wp, lawnDry(wp));
+    vec3 lc = lawnCol(wp, lawnDry(wp, sd0));
     vec2 fw = fwidth(wp); float px = max(fw.x, fw.y);
-    float fine = noise(wp*9.)*.4 + mix(.5, noise(wp*27. + 3.), 1. - smoothstep(.015, .05, px))*.35
-               + mix(.5, noise(vec2(wp.x*80., wp.y*55.) + 7.), 1. - smoothstep(.005, .016, px))*.25;
+    // (the finer grains only where they can resolve: further off they average to their mean, .5)
+    float fine = noise(wp*9.)*.4 + .3;
+    if(px < .05) fine += (noise(wp*27. + 3.) - .5)*.35*(1. - smoothstep(.015, .05, px))
+                       + (px < .016 ? (noise(vec2(wp.x*80., wp.y*55.) + 7.) - .5)*.25*(1. - smoothstep(.005, .016, px)) : 0.);
     vec3 dv = vP - uCamPos; float dist = length(dv), top = abs(dv.y)/max(dist, 1e-3);
     float gap = (1. - smoothstep(2.5, 9., dist))*(.45 + .55*smoothstep(.2, .8, top));
     // Dense short turf: two layers of little blade strokes over dark thatch, shown only where they are big enough on screen
@@ -688,7 +765,7 @@ void main(){
       vec2 r1 = wp*38., r2 = mat2(.8,-.6,.6,.8)*wp*29. + 5.;
       tf = mix(tf, max(turf(r1, 0.), turf(r2, 9.)*.85), tv);
     }
-    vec3 la = lc*mix(.82 + .3*fine, mix(.2, 1.2, tf)*(.7 + .45*fine), gap);
+    la = lc*mix(.82 + .3*fine, mix(.2, 1.2, tf)*(.7 + .45*fine), gap);
     la *= .82 + .3*smoothstep(.05, .2, length(cd));   // thicker, shadowed hearts of the clumps
     la *= .78 + .44*noise(wp*.9 + 31.)*noise(wp*.37 + 2.)*1.6;   // uneven growth over a few metres
     // A grass canopy seen low across is mostly blade sides and the shade between them: darker and richer than from
@@ -700,7 +777,7 @@ void main(){
     float lowSun = 1. - smoothstep(.12, .5, uLightDir.y);
     float tops = smoothstep(.35, .75, noise(wp*1.7 + 11.)*.55 + cl.z*.25 + noise(wp*5.3)*.2);
     // (looking toward the sun the blades glow through instead, so the shading eases off there)
-    ctip = mix(1., .15 + .85*tops*tops, cfar*lowSun*(.5 + .5*graze)*away);
+    ctip = mix(1., .45 + .55*tops*tops, cfar*lowSun*(.5 + .5*graze)*away);
     // and the far turf is mostly blade sides and shade between them: a deeper, cooler green than the sunny tips
     la *= mix(1., .8 + .25*tops, cfar*away);
     la = mix(la, la*vec3(.78, 1., .88), cfar*.7*away);
@@ -714,10 +791,14 @@ void main(){
       leaf *= step(.35, hash(ci + 13.));
       la = mix(la, vec3(.05,.13,.02)*(.8 + .3*hash(ci + 5.)), leaf*clv*.6);
     }
-    A.rgb = mix(A.rgb, la, gcov*.92);
+    // Mown stripes: lighter looking the way a strip's blades were laid, darker looking back against them (less from above)
+    la *= 1. + .11*lawnStripe(wp, sd0)*dot(normalize(dv.xz + 1e-4), STRIPE)*(1. - .7*top);
+    A.rgb = mix(A.rgb, la, clamp(gcov*.92 + .08*smoothstep(.9, .99, gcov), 0., 1.));
     A.a = mix(A.a, .72, gcov);
     // Soft bumps of the clumps and the grain of the turf, felt in the light even where no blades are drawn
-    vec2 gb = vec2(noise(wp*5. + vec2(.13, 0.)) - noise(wp*5. - vec2(.13, 0.)), noise(wp*5. + vec2(0., .13)) - noise(wp*5. - vec2(0., .13)));
+    // (fading out where the bumps shrink below a few pixels, which they only shimmer)
+    vec2 gb = vec2(0.);
+    if(px < .08) gb = vec2(noise(wp*5. + vec2(.13, 0.)) - noise(wp*5. - vec2(.13, 0.)), noise(wp*5. + vec2(0., .13)) - noise(wp*5. - vec2(0., .13)))*(1. - smoothstep(.04, .08, px));
     B.rg = mix(B.rg, B.rg*.6 + .2 + gb*.35 - cd*.4, gcov*.7);
   }
   // Litter under the garden's own trees (xz, kind 1 maple / 2 pine / 3 cherry, crown radius: the same spots as the tree
@@ -781,14 +862,61 @@ void main(){
   float g = g0;
   vec2 rake = vec2(0.);
   if(g > 0.){
-    vec4 gA, gB; layer(wp/.9, 2., gA, gB);
+    // (grains a third smaller than before, so the raking reads against them, and toned grain by grain)
+    vec4 gA, gB; layer(wp/.6, 2., gA, gB);
+    // Crushed granite, not sugar: a mid grey overall, grain by grain a mix of pale feldspar, grey quartz, a few pinkish and
+    // a few dark hornblende chips, with the shaded gaps between the grains showing as darker grit
+    float gn2 = noise(wp*23.);
+    gA.rgb = max(gA.rgb + (gA.rgb - .54)*.9, .05);   // (wider spread grain to grain)
+    gA.rgb *= (.3 + .14*gn2 + .1*noise(wp*3.1))*mix(vec3(.95,.97,1.02), vec3(1.04,1.,.95), gn2);
+    // (the bake keeps each grain's own id in its roughness: some grains dark hornblende, some pinkish feldspar)
+    float gid = clamp((gA.a - .72)/.15, 0., 1.);
+    gA.rgb *= (fract(gid*13.7) < .16 ? .5 : 1.)*mix(vec3(1.), vec3(1.07,.97,.92), step(.8, fract(gid*5.3)))*(.68 + .32*smoothstep(.15, .55, gB.b));
     vec2 q = wp - vec2(8.6,.6); float rr = length(q);
     float ph = rr < 1.6 ? rr*11. : vP.z*11.;
     vec2 gd = rr < 1.6 ? q/max(rr,1e-3)*11. : vec2(0.,11.);
     rake = -.007*6.2832*sin(ph*6.2832)*gd*g;
-    gA.rgb *= .86 + .14*cos(ph*6.2832);
-    float wg = clamp(g*1.6 + gB.b - 1.1, 0., 1.);
+    // Rake furrows: sunlit, loose ridges and shadowed troughs where the finer, darker grit settles
+    float cr = cos(ph*6.2832);
+    gA.rgb *= .74 + .3*smoothstep(-.7, .8, cr);
+    gB.a *= .7 + .3*smoothstep(-.9, .4, cr);
+    // Next to the stones the gravel stays damp and darker, with a dark seam right where it meets the rock
+    float dampG = smoothstep(.12, .5, rockF + (gn2 - .5)*.15);
+    gA.rgb *= (1. - .3*dampG)*(1. - .5*smoothstep(.5, .8, rockF)); gA.a = mix(gA.a, .45, dampG);
+    float wg = clamp(g*2.4 + gB.b - 1.1, 0., 1.);
     A = mix(A, gA, wg); B = mix(B, gB, wg);
+  }
+  // Bare soil (the bank above the water and the trodden path): small pebbles, pale grit, and damp dark earth near the water
+  float bare = (1. - wM)*(1. - gcov)*(1. - g)*smoothstep(-.02, .02, h);
+  if(bare > .02){
+    float dmp = 1. - smoothstep(.0, .07 + .1*macro, h);
+    A.rgb *= 1. - .4*dmp*bare; A.a = mix(A.a, .4, dmp*bare);
+    if(lpx < .03){
+      vec2 pn; float ring; vec4 pb = pebble(wp, lpx, pn, ring);
+      float vis = bare*(1. - smoothstep(.015, .03, lpx));
+      float grit = smoothstep(.62, .85, noise(wp*95.))*(1. - smoothstep(.003, .007, lpx));
+      A.rgb *= 1. - .4*ring*vis;
+      A.rgb = mix(A.rgb, vec3(.34,.31,.27)*(1. - .35*dmp), grit*.5*vis);
+      pb.a *= vis;
+      A.rgb = mix(A.rgb, pb.rgb*(1. - .3*dmp), pb.a); A.a = mix(A.a, .5 - .3*dmp, pb.a);
+      B.rg = mix(B.rg, .5 + pn*.5, pb.a); B.a *= 1. - .35*ring*vis;
+    }
+  }
+  // Moss cushions round the feet of stones and shrubs, on the lawn and in the gravel, where no mower or rake reaches
+  // and the ground stays shaded and damp
+  float mc = 0.;
+  if(rockF > .2 && h > -.02){
+    float n1 = noise(wp*4.3 + 9.), n2 = noise(wp*13.);
+    mc = smoothstep(.55, .75, rockF*.55 + n1*.4 + n2*.25)*smoothstep(-.02, .04, h);
+    // In the raked gravel the rake keeps them small: a few broken tufts at the rock's foot, not a bright skirt
+    mc *= 1. - g*(1. - .55*smoothstep(.6, .8, n2 + rockF*.35));
+  }
+  if(mc > 0.){
+    float n3 = noise(wp*7.1 + 2.);
+    vec3 mcol = mix(vec3(.04,.095,.02), vec3(.12,.18,.03), n3)*(lpx < .02 ? .8 + .4*noise(wp*48.)*(1. - smoothstep(.008, .02, lpx)) + .2*smoothstep(.008, .02, lpx) : 1.);
+    mcol = mix(mcol, mcol*vec3(.6,.55,.6), g);   // (shaded and dusty among the stones)
+    A.rgb = mix(A.rgb, mcol, mc); A.a = mix(A.a, .85, mc);
+    B.rg = mix(B.rg, vec2(.5) + (B.rg - .5)*.3 + vec2(n3 - .5, .5 - fract(n3*7.3))*.2, mc); B.a = mix(B.a, .8, mc);
   }
   if(h < .03){
     // Stones are sampled at one size only (two turned copies picked stone by stone where they meet, never blended),
@@ -852,11 +980,22 @@ void main(){
   }
   rough = mix(rough, .08, smoothstep(lvl - .06, lvl, pv)*uWet*.6);
   float sh = shadow(vP, ng);
-  float gao = aoMap(vP);
   // Grass blades stand upright whatever the slope, so far turf takes the light more like level ground: a hillside
   // turned to a low sun no longer lights up as one bright slab
   vec3 nS = normalize(mix(n, vec3(0., 1., 0.), cfar*.6));
   vec3 col = shade(alb, rough, B.a*gao*(h < 0. ? 1. : mix(.7, 1., smoothstep(0.,.25,h))), nS, vP, sh*ctip, 0.)*mix(1., gao, .25);
+  // A grass canopy is mostly upright blades: a low sun lights their sides far better than it lights level ground, and
+  // much of what you see of a lit lawn has passed through a blade first, and leaves pass green far better than red. So
+  // under an orange evening sun the lawn glows gold-green and throws long cool shadows, instead of going to straw
+  // (the blades: GRASS_FS)
+  float lowK = gcov*(1. - smoothstep(.12, .5, uLightDir.y))*smoothstep(-.02, .04, uSunDir.y);
+  if(lowK > 0.){
+    // Looking away from the sun most of what shows is the blades' lit sides (their shadows hidden behind them); looking
+    // into it, light shining through them
+    float cs = dot(normalize(dv0.xz + 1e-4), normalize(uLightDir.xz + 1e-4)), ly = uLightDir.y;
+    float ext = max(.5*ly + .55*(.75 - .25*cs)*sqrt(max(1. - ly*ly, 0.)) - max(dot(nS, uLightDir), 0.), 0.);
+    col += la*(vec3(.75 - .5*cs) + vec3(.25,.95,.2)*(.85 + .4*cs))*uLightCol*sh*ctip*ext*lowK*(1. - .35*clamp(wet, 0., 1.));
+  }
   if(h < 0.){
     // Sunlight under water: traced back up its bent path to where it entered, so the caustic net sits where the
     // surface above it focused it, and slides across the floor as the sun moves. The net is faint just below the
@@ -892,7 +1031,7 @@ void main(){
   // behind it (the clear-air fog alone barely touches 20m), so the lawn recedes instead of ending in a hard band
   // (most where the land rises to the skyline, so far hills fade into the sky behind them; less in high noon light,
   // and little looking into a low sun, where the backlit turf keeps its glow)
-  float hz = smoothstep(7., 26., dist0)*(.05 + .32*smoothstep(-.1, .02, dv0.y/dist0))*(1. - .9*smoothstep(.2, .6, uLightDir.y))*(.3 + .7*away);
+  float hz = smoothstep(9., 26., dist0)*(.05 + .32*smoothstep(-.1, .02, dv0.y/dist0))*(1. - .9*smoothstep(.2, .6, uLightDir.y))*(.3 + .7*away);
   if(hz > 0.) col = mix(col, skyHigh(normalize(vec3(dv0.xz/dist0, .12).xzy))*vec3(.9, .96, 1.05), hz);
   o = vec4(applyFog(underwater(col,vP), vP)*uHdr, 1);
 }`;
@@ -955,15 +1094,40 @@ out vec4 vShape;
 void main(){ vShape = blobShape(aPos, aNor, iA, iB); gl_Position = vec4(0., 0., 0., 1.); }`;
 const BLOB_BAKE_FS = HEAD + `
 out vec4 o; void main(){ o = vec4(0); }`;
+// Wind in the trees, shared by BLOB_VS and LEAF_VS so a crown's body, its leaf cards and its limbs move together:
+// the whole tree leans with the passing gusts (slow waves rolling across the garden, so neighbouring clumps keep in step),
+// bending more the higher up it is (quadratic, like a cantilever), with a little sideways circling. y is the height the
+// offset is worked out at: a clump's centre (so the clump moves as one piece) or a point on the bark (so trunks bend from the foot);
+// g comes back as the gust's strength, for the smaller motions that ride on it.
+const TREE_WIND = `
+vec2 treeWind(vec3 c, float y, out float g){
+  float hb = clamp(y - .2 - 1.4*smoothstep(9., 16., length(c.xz)), 0., 3.5);
+  g = .55 + .45*sin(uTime*.85 + c.x*.3 + c.z*.2) + .2*sin(uTime*2.1 + c.x*.45 - c.z*.35);
+  float side = .3*sin(uTime*1.3 + c.z*.4 - c.x*.25 + 1.7);
+  return (vec2(.75, -.45)*g + vec2(.45, .75)*side)*uWindAmt*.011*hb*hb;
+}`;
+// Neighbouring leaf clumps never quite match: maples run from crimson to orange, green crowns from fresh yellow-green to
+// older blue-green, each a little lighter or darker; cherry blossom only drifts slightly pinker or whiter. cv is a 0..1 hash of
+// the clump (the same value for its body in BLOB_FS and its leaf cards in LEAF_FS); az fades it out on the azalea mounds,
+// which already flower each in their own shade
+const CLUMP_TINT = `
+vec3 clumpTint(float k, float cv, float az){
+  float br = .86 + .28*fract(cv*7.13);
+  if(k < 1.5) return mix(vec3(1.1,.8,.92), vec3(.94,1.2,.78), cv)*br;
+  if(k > 2.5 && k < 3.5) return mix(vec3(1.), mix(vec3(1.03,.97,.99), vec3(.97,1.,1.03), cv)*(.95 + .1*fract(cv*7.13)), 1. - az);
+  return mix(vec3(1.08,1.05,.78), vec3(.9,.97,1.12), cv)*br;
+}`;
 const BLOB_VS = HEAD + COMMON + `
+uniform float uWindAmt;
+` + TREE_WIND + `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in float aIdx;
 layout(location=3) in vec4 iA; layout(location=4) in vec4 iB;
 uniform sampler2D uBlobBake;
 out vec3 vP, vN, vL; flat out float vKind; flat out float vSeed, vSz;
-out vec4 vFog; flat out vec3 vUp;
+out vec4 vFog; flat out vec3 vUp; flat out float vCl; out float vBulge;
 void main(){
   float k = iA.w, sd = fract(iB.w), ft = step(19.5, iB.w);
-  vKind = k; vSeed = 0.; vSz = 0.; vL = aPos; vN = aNor; vFog = vec4(0); vUp = vec3(0);
+  vKind = k; vSeed = 0.; vSz = 0.; vL = aPos; vN = aNor; vFog = vec4(0); vUp = vec3(0); vCl = 0.; vBulge = 9.;
   // The backdrop ring stays out of the shadow map (see below): drop it before working out its shape at all
   // So do the in-between bark links (seed 1..2): their shadow falls inside the crown's own
   if(uShadowPass > .5 && (length(iA.xz) > 12.5 || k == 4. && iB.w >= 1.)){ vP = iA.xyz; gl_Position = vec4(2., 2., 2., 1.); return; }
@@ -971,7 +1135,12 @@ void main(){
   // Pellets, fireflies, droplets and lanterns (7 and up) have no bumps: the sphere scaled to the instance
   vec4 S = k > 6.5 ? vec4(normalize(normalize(aNor)/iB.xyz), 1.) : texelFetch(uBlobBake, ivec2(gl_VertexID, int(aIdx + .5)), 0);
   vec3 p = aPos*S.w*iB.xyz, n = S.xyz;
-  if(k > .5 && k < 5.5 && k != 4.) p.xz += sin(uTime*1.4 + iA.x*.7 + iA.z*.5 + aPos.y)*.03*(aPos.y+1.)*iB.y;
+  // Wind: a crown clump rides on its tree's lean as one piece (worked out at its centre, as its leaf cards do), with a small
+  // quicker stir of its own on top; bark bends from the foot. Clipped hedges are stiff, rocks and lanterns don't move.
+  for(int g_ = 0; g_ < (k > .5 && k < 5.5 ? 1 : 0); g_++){   // (a loop, so the stones and the moving things skip it)
+    float wg; p.xz += treeWind(iA.xyz, k == 4. ? iA.y + p.y : iA.y, wg)*(k > 4.5 ? .35 : 1.);
+    for(int h_ = 0; h_ < (k == 4. ? 0 : 1); h_++) p.xz += vec2(.75, -.45)*sin(uTime*2.6 + iA.x*1.3 + iA.z*.9 + aPos.y*1.5)*.012*uWindAmt*(aPos.y + 1.)*min(iB.y, .6)*wg;
+  }
   if(k < .5) p.y = max(p.y, -.35*iB.y);
   // (SwiftShader runs both sides of an if; a loop that runs zero times is skipped, so the rarely needed work sits in one)
   for(int g_ = 0; g_ < (k > 5.5 && k < 6.5 ? 1 : 0); g_++){
@@ -995,14 +1164,20 @@ void main(){
   if(uShadowPass > .5){ if(length(iA.xz) > 12.5) gl_Position = vec4(2., 2., 2., 1.); vFog = vec4(0); vUp = vec3(0); return; }
   // Stone, bark, lanterns and droplets work out their own haze per pixel, so only the foliage pays for these
   if(k < .5 || k == 4. || k > 6.5){ vFog = vec4(0); vUp = vec3(0); return; }
+  // A clump's own shade (same hash as its leaf cards work out from the same centre)
+  vCl = hash(iA.xz*.731 + 3.1);
+  // Backdrop hedges and trees bulge in big lumps. Where two lumps meet, their flanks turn edge-on together over a wide stretch
+  // of the outline, and the leaf-gap cut in BLOB_FS used to bite a notch of sky right into the bush there; hand it how far
+  // this point stands out (the baked radius scale), so it nibbles the lumps' crowns and leaves the hollows between them whole
+  if(length(iA.xz) > 12.5) vBulge = S.w;
   // For the foliage: haze at the corners (it changes slowly across a triangle) and the overhead sky colour once per vertex
   vec3 fc = applyFog(vec3(0), vP), f1 = applyFog(vec3(1), vP);
   vFog = vec4(fc, f1.x - fc.x); vUp = skyBase(vec3(0,1,0));
 }`;
 
-const BLOB_FS = HEAD + COMMON + `
+const BLOB_FS = HEAD + COMMON + CLUMP_TINT + `
 in vec3 vP, vN, vL; flat in float vKind; flat in float vSeed, vSz; out vec4 o;
-in vec4 vFog; flat in vec3 vUp;
+in vec4 vFog; flat in vec3 vUp; flat in float vCl; in float vBulge;
 // ambient() with the overhead sky colour handed down from the vertex shader
 vec3 ambientUp(vec3 n){
   vec3 bounce = vec3(.30,.28,.18)*(uLightCol*max(uLightDir.y,0.)*.2 + vUp*.25)*(1. - .5*uRain);
@@ -1066,13 +1241,37 @@ void main(){
       float moss = clamp((smoothstep(.5,.95, nn.y + dn*.3 + (mh - .5)*.3) - .5 + mB.b*.55 - B.b*.45)*3., 0., 1.)*step(0., vP.y);
       // Stepping stones are walked on: their tops stay bare, worn stone, with moss only creeping in round the rim
       // and the worn top is darkened by trodden-in soil and old weathering, never the fresh pale of a cut face
-      if(vSz > .5){ moss *= smoothstep(.72, .95, length(vL.xz) + (dn - .5)*.25); alb2 *= mix(vec3(.62,.6,.56), vec3(.78,.74,.66), mot); }
-      alb2 = mix(alb2, mA.rgb*(.6 + .7*mh), moss); rough = mix(rough, mA.a, moss);
+      // (only small dark tufts in the cracks round the rim, and a rim of trodden-in soil, not a bright ring of moss)
+      if(vSz > .5){
+        float rimS = smoothstep(.78, .98, length(vL.xz) + (dn - .5)*.25);
+        moss *= .6*rimS*smoothstep(.5, .7, mh);
+        alb2 *= mix(vec3(.4,.39,.37), vec3(.62,.59,.53), mot*mot)*mix(vec3(1.), vec3(.62,.56,.48), rimS*.8);
+      }
+      // Garden moss is a deep, matte green, yellowing only on its sunny crowns, never lime
+      alb2 = mix(alb2, mA.rgb*vec3(.66,.74,.52)*(.38 + .58*mh), moss); rough = mix(rough, mA.a, moss);
       nn = normalize(nn + (vec3(noise3(vP*38. + 5.), 0., noise3(vP*38. + 9.)) - .5)*.9*moss);
       ao *= mix(1., .55 + .45*mh, moss);
       // Crustose lichen: small pale grey-green and a few ochre rosettes, in patches on the dry, upward faces
       float lich = smoothstep(.6, .67, mh)*smoothstep(.38, .62, mot + nn.y*.15)*step(.04, vP.y)*(1. - moss);
       alb2 *= .82 + .36*mh;   // the coarse grain: darker mica and hornblende flecks among the pale feldspar
+      // Some stones carry thin quartz veins: pale, slightly wavy bands through the rock (faded out once they get thinner than a pixel)
+      vec3 vdir = normalize(vec3(fract(vSeed*3.7) - .5, .35, fract(vSeed*9.1) - .5));
+      float vx = dot(vP, vdir)*1.7 + mot*.35 + vSeed*5., vw = fwidth(vx);
+      float vein = (1. - smoothstep(.005, .012 + vw, abs(fract(vx) - .5)))*step(.4, fract(vSeed*4.3))*(1. - smoothstep(.012, .03, vw))*(1. - moss);
+      alb2 = mix(alb2, vec3(.6,.59,.55)*(.85 + .3*mh), vein*.65);
+      // Crustose lichen rosettes: round grey-white and a few ochre spots, a few centimetres across, on the dry open faces
+      vec3 lq3 = vP*9. + vSeed*17., li3 = floor(lq3);
+      vec3 lr3 = fract(lq3) - .5 - (vec3(hash3(li3), hash3(li3 + 7.1), hash3(li3 + 3.3)) - .5)*.5;
+      float lrad = .1 + .22*hash3(li3 + 5.), ld = length(lr3) + (mh - .5)*.14;
+      float ros = (1. - smoothstep(lrad - .05, lrad, ld))*step(.5, hash3(li3 + 9.))*smoothstep(-.4, .3, nn.y)*step(.04, vP.y)*(1. - moss)*(1. - .8*vSz*(1. - smoothstep(.6, .9, length(vL.xz))));
+      alb2 = mix(alb2, (hash3(li3 + 11.) > .8 ? vec3(.58,.45,.19) : vec3(.66,.68,.62))*(.8 + .35*mh)*(.85 + .15*smoothstep(lrad*.4, lrad, ld)), ros*.7*(1. - .5*uRain));
+      // Knocked edges: where the stone turns sharply its arris is chipped to fresh pale granite, and on top worn smooth and light
+      float curv = length(fwidth(n))/max(length(fwidth(vP)), 1e-4), edg = smoothstep(4., 9., curv)*(1. - moss);
+      alb2 = mix(alb2, A.rgb*vec3(1.08,1.06,1.02) + .03, edg*smoothstep(.45, .62, mh)*(1. - smoothstep(.3, .8, n.y))*.65);
+      alb2 *= 1. + .15*edg*smoothstep(.2, .8, n.y);
+      // Undersides stay damp: darker and a little glossier
+      float und = smoothstep(.1, -.6, n.y);
+      alb2 *= 1. - .35*und; rough = mix(rough, rough*.7, und);
       alb2 = mix(alb2, mix(vec3(.50,.55,.40), vec3(.62,.48,.20), step(.7, fract(vSeed*5.3 + mot))), lich*.65*(1. - uRain));
       // and a scatter of tiny dark lichen dots
       alb2 *= 1. - .45*smoothstep(.34, .3, mh)*step(.04, vP.y)*(1. - moss);
@@ -1147,6 +1346,7 @@ void main(){
     spec = mix(.7, .25, age); wrap = .2;
   }}
   else { alb = vec3(.42,.25,.10); spec = .4; }
+  if(k > .5 && k < 5.5 && k != 4.) alb *= clumpTint(k, vCl, azB);
   // A tree crown's underside sits in its own shade: much darker than its top, not a flat cut lit like the rest
   if(k > .5 && k < 5.5 && k != 4.) alb *= (.55 + .55*smoothstep(.2,.8,dn))*(k < 3.5 && vP.y > 1. ? (k > 2.5 ? .45 : .3) + (k > 2.5 ? .55 : .7)*smoothstep(-.9, .5, vL.y) : .5 + .5*smoothstep(-1.,1.,vL.y))*(vSeed > 9.5 ? (k > 2.5 && k < 3.5 ? .75 : k > 4.5 ? .55 : .48) : 1.);
   float sh = sh0, cav = 1., trans = 0., flw = 0.; vec3 fn = vec3(0), fcol = vec3(0), fid = vec3(0);
@@ -1193,16 +1393,18 @@ void main(){
     // Far away the single leaves blur together, but the sprigs they grow on still break up the light
     float far = smoothstep(4., 14., length(uCamPos - vP));
     float spr = noise3(vP*7. + vSeed*2.)*.6 + noise3(vP*15. + 3.)*.4;
-    float rim = 1. - abs(dot(normalize(vN), normalize(uCamPos - vP))), cut = smoothstep(mix(.5, .3, far), .92, rim), ccav = 1., cr = 0.;
+    float rim = 1. - abs(dot(normalize(vN), normalize(uCamPos - vP))), cut = smoothstep(mix(.5, .3, far), .92, rim)*(vBulge > 8. ? 1. : smoothstep(1.22, 1.45, vBulge)), ccav = 1., cr = 0.;
     if(far > 0.){
       // From further off a crown is a heap of rounded leaf clumps, each lit on top and shaded underneath, with dark creases between
-      vec3 cq = vP*(k > 4.5 ? 2.2 : 2.7)*clamp(1.2/vSz, .55, 1.) + vSeed*1.7, ci = floor(cq), cf = fract(cq), cc = vec3(0); float c1 = 8., c2 = 8.;
+      vec3 cq = vP*(k > 4.5 ? 2.2 : 2.7)*clamp(1.2/vSz, .55, 1.) + vSeed*1.7, ci = floor(cq), cf = fract(cq), cc = vec3(0), cid = ci; float c1 = 8., c2 = 8.;
       ivec3 c0 = ivec3(step(.5, cf)) - 1;
       for(int z = 0; z < 2; z++) for(int y = 0; y < 2; y++) for(int x = 0; x < 2; x++){
         vec3 g = vec3(c0 + ivec3(x, y, z)), r = g + vec3(hash3(ci + g), hash3(ci + g + 17.1), hash3(ci + g + 31.7))*.8 + .1 - cf;
-        float d = dot(r, r); if(d < c1){ c2 = c1; c1 = d; cc = r; } else if(d < c2) c2 = d;
+        float d = dot(r, r); if(d < c1){ c2 = c1; c1 = d; cc = r; cid = ci + g; } else if(d < c2) c2 = d;
       }
       cr = sqrt(c1);
+      // and each of those clumps is its own shade too, as the separate clumps of leaf cards are up close
+      alb *= mix(vec3(1.), clumpTint(k, hash3(cid + 2.3), azB), .7*far);
       n = normalize(mix(n, normalize(n*.6 - cc), .75*far));
       ccav = mix(1., (.5 + .5*smoothstep(.0, .22, sqrt(c2) - cr))*(1. - .3*smoothstep(.35, .8, cr)), far);
     }
@@ -1245,7 +1447,7 @@ void main(){
   if(fol > .5) diff = mix(diff, max((dot(normalize(vN), uLightDir) + .35)/1.35, 0.)*(.08 + 1.35*diff), .6);
   vec3 col = alb*(uLightCol*diff*sh + ambientUp(n)*.9*cav + lanternLight(vP,n));
   // Leaves glint mostly at grazing angles, not with a broad waxy highlight
-  col += uLightCol*pow(max(dot(n, normalize(vv + uLightDir)),0.), 30. + 18.*fol)*spec*sh*mix(1., .2 + 2.2*pow(1. - max(dot(n, vv), 0.), 3.), fol);
+  col += uLightCol*pow(max(dot(n, normalize(vv + uLightDir)),0.), 30. - 8.*fol)*spec*sh*mix(1., .2 + 2.2*pow(1. - max(dot(n, vv), 0.), 3.), fol);
   // Inside a cherry canopy the light never goes dark: it bounces from petal to petal and comes out pale pink
   if(k > 2.5 && k < 3.5) col += alb*(uLightCol*.32 + ambientUp(vec3(0,1,0))*.45)*azB*mix(.45, .55, flw);
   // Deep in a maple crown the sun comes through layer after layer of leaves and glows crimson, not brown
@@ -1253,7 +1455,11 @@ void main(){
   // Sun shining through the thin edge of a backlit canopy
   // Sun through the thin edge of a backlit crown: green leaves let through a warm yellow-green
   vec3 tc = pow(alb, vec3(.8))*(k < 1.5 || k > 2.5 && k < 3.5 && azB < .5 ? vec3(1.) : mix(vec3(1.1,1.3,.5), vec3(1.), flw));
-  col += tc*uLightCol*trans*(pow(max(dot(-vv, uLightDir), 0.), 3.)*(1. - max(dot(normalize(vN), vv), 0.))*.9)*sh;
+  // with a brighter core looking right into the sun; looking up through a crown toward the sun its shaded underside glows dimly
+  // with the light that came through it, and the outer leaves still pass on some of the light that scattered through the ones
+  // in front even where the shadow map is dark
+  float bk = max(dot(-vv, uLightDir), 0.);
+  col += tc*uLightCol*trans*((pow(bk, 3.) + .7*pow(bk, 14.))*(1. - max(dot(normalize(vN), vv), 0.))*.9 + .3*bk*bk*max(-dot(normalize(vN), uLightDir), 0.))*max(sh, .3);
   o = vec4((underwater(col,vP)*vFog.w + vFog.rgb)*uHdr, 1);
 }`;
 
@@ -1263,8 +1469,9 @@ void main(){
 const LEAF_VS = HEAD + COMMON + `
 layout(location=0) in vec2 aC; layout(location=3) in vec4 iA; layout(location=4) in vec4 iB; layout(location=5) in vec4 iC;
 uniform float uWindAmt, uLeafScale;
-out vec3 vP, vN, vS; out vec2 vUv; flat out float vKind, vSeed, vDepth, vDist, vBack, vHue;
+out vec3 vP, vN, vS; out vec2 vUv; flat out float vKind, vSeed, vDepth, vDist, vBack, vHue, vCl;
 out vec4 vFog; flat out vec3 vUp;
+` + TREE_WIND + `
 void main(){
   // Cards beyond the garden stay out of the shadow map, and so does the bamboo, whose leaning culms carry a few sprays
   // in over the garden's edge: drop them before doing any of the work below
@@ -1277,6 +1484,16 @@ void main(){
   float h = max(c.y - iC.y + iC.w, 0.);
   float gust = .6 + .4*sin(uTime*.9 + iC.x*.3 + iC.z*.2) + .25*sin(uTime*2.3 + iC.x*1.7);
   vec3 sway = vec3(.75, 0., -.45)*gust*uWindAmt*.045*h;
+  vCl = hash(iC.xz*.731 + 3.1);   // the clump's own shade (BLOB_VS works out the same from the same centre)
+  bool tree = iA.w < 5.5; float flap = 0.;
+  for(int g_ = 0; g_ < (tree ? 1 : 0); g_++){
+    // Tree crowns and shrubs: the clump rides on its tree's lean exactly as its body does in BLOB_VS (same centre, same
+    // wind), plus the same small stir; each card then flutters on its own: a quick twist in its plane and a flap about its axis
+    float wg, ly = clamp((c.y - iC.y)/(iC.w*.8), -1., 1.), hk = iA.w > 4.5 ? .35 : 1.;
+    vec2 wo = treeWind(iC.xyz, iC.y, wg)*hk + vec2(.75, -.45)*sin(uTime*2.6 + iC.x*1.3 + iC.z*.9 + ly*1.5)*.012*uWindAmt*(ly + 1.)*min(iC.w*.5, .6)*wg;
+    sway = vec3(wo.x, 0., wo.y); gust = wg;
+    flap = sin(uTime*(6.5 + seed*5.) + seed*23.)*.2*uWindAmt*(.3 + .7*wg)*hk;
+  }
   float fl = sin(uTime*(5. + seed*5.) + seed*40.)*.3*uWindAmt*(.4 + .6*gust);
   vec3 t1 = normalize(cross(n, abs(n.y) < .95 ? vec3(0,1,0) : vec3(1,0,0))), t2 = cross(n, t1);
   float a = seed*6.2832 + fl; vec3 u = t1*cos(a) + t2*sin(a), v = cross(n, u);
@@ -1293,8 +1510,8 @@ void main(){
   if(iA.w > 6.5){ v = vec3(0,1,0); u = normalize(cross(v, n)); sway *= (aC.y + 1.)*.5*2.; sz = iB.w; }
   if(iA.w > 8.5) sway = vec3(.75, 0., -.45)*gust*uWindAmt*.03*(aC.y + 1.)*sz + vec3(0., -.03*(aC.y + 1.)*(aC.y + 1.)*sz, 0.);
   else if(iA.w > 7.5) sway = vec3(sin(uTime*.9 + c.x*2.3), 0., cos(uTime*.7 + c.z*2.1))*.05*(aC.y + 1.)*sz;
-  vec3 p = c + sway + (u*aC.x + v*aC.y)*sz;
-  vP = p; vN = normalize(n + (u*aC.x + v*aC.y)*.25); vS = normalize(c - iC.xyz + vec3(0., .2*iC.w, 0.));
+  vec3 p = c + sway + (u*aC.x + v*aC.y + n*aC.y*flap)*sz;
+  vP = p; vN = normalize(n - v*flap + (u*aC.x + v*aC.y)*.25); vS = normalize(c - iC.xyz + vec3(0., .2*iC.w, 0.));
   vUv = aC; vKind = iA.w; vSeed = seed; vDist = dist;
   vDepth = clamp(length(c - iC.xyz)/iC.w, 0., 1.);
   gl_Position = uVP*vec4(p, 1);
@@ -1304,8 +1521,8 @@ void main(){
   vFog = vec4(fc, f1.x - fc.x); vUp = skyBase(vec3(0,1,0));
 }`;
 
-const LEAF_FS = HEAD + COMMON + `
-in vec3 vP, vN, vS; in vec2 vUv; flat in float vKind, vSeed, vDepth, vDist, vBack, vHue; out vec4 o;
+const LEAF_FS = HEAD + COMMON + CLUMP_TINT + `
+in vec3 vP, vN, vS; in vec2 vUv; flat in float vKind, vSeed, vDepth, vDist, vBack, vHue, vCl; out vec4 o;
 in vec4 vFog; flat in vec3 vUp;
 float gAz = 0.;   // 1 on a low azalea mound: its five petals are round and unnotched
 // ambient() with the overhead sky colour handed down from the vertex shader
@@ -1457,6 +1674,7 @@ void main(){
   float hv2 = hash(vec2(bestI*1.7 + 3.1, vSeed*71.3));
   if(k < 1.5) alb *= mix(vec3(1.1,1.3,.8), vec3(.9,.7,.95), hv2);
   else if(k < 2.5 || k > 4.5 && k < 6.5 || mix2 > .5) alb *= mix(vec3(1.16,1.08,.6), vec3(.86,.97,1.2), hv2);
+  if(k < 5.5) alb *= clumpTint(k, vCl, az);
   alb *= 1. - .35*uRain;
   gloss = mix(gloss, .7, uRain*.8);   // a film of rain water makes leaves shine
   gloss /= 1. + vDist*.06;            // distant leaves blur into a soft sheen instead of flickering
@@ -1469,20 +1687,33 @@ void main(){
   float bw = k > 2.5 && k < 3.5 ? mix(.7, .25, az) : .25;   // thin petals pass light round to their shaded side
   float diff = max((dot(n, uLightDir) + bw)/(1. + bw), 0.);
   float back = max(dot(-v, uLightDir), 0.);
-  float trans = max(-dot(nc, uLightDir), 0.)*(.3 + 1.1*pow(back, 3.))*(k > 2.5 && k < 3.5 ? 1.3 : 1.);
+  // Thin leaves let the sun through: a broad glow whenever it is behind them and a bright one looking right into it, with the
+  // veins standing out darker against the lit blade. The outer shell of a crown still gets light that scattered through the
+  // leaves in front of it, even where the shadow map has it shaded
+  float trans = max(-dot(nc, uLightDir), 0.)*(.3 + 1.1*pow(back, 3.) + .8*pow(back, 14.))*(1. - .5*bestV)*(k > 2.5 && k < 3.5 ? 1.3 : 1.);
+  float shT = max(sh, .3*smoothstep(.45, 1., vDepth)*step(k, 5.5));
   // Sun through a green leaf comes out a warm, saturated yellow-green
-  vec3 tcol = pow(alb, vec3(.75))*1.5*(k < 1.5 || k > 6.5 || k > 2.5 && k < 3.5 && mix2 < .5 ? vec3(1.) : vec3(1.05,1.25,.45));
+  // (light that has passed through the blade comes out deeper and more saturated than the light it reflects)
+  vec3 tcol = pow(alb, vec3(.95))*1.9*(.75 + .5*hash(vec2(hv, vSeed*3.3)))*(k < 1.5 || k > 6.5 || k > 2.5 && k < 3.5 && mix2 < .5 ? vec3(1.) : vec3(1.05,1.25,.45));
   vec3 hh = normalize(v + uLightDir);
   float fres = .04 + .96*pow(1. - max(dot(n, v), 0.), 5.);
   // Light scattered inside the thin blossom petals comes out pink, so skylight doesn't turn them lilac in the shade
   vec3 amb = ambientUp(n)*ao; if(k > 2.5 && k < 3.5) amb *= mix(vec3(1.9,1.25,1.05), vec3(1.), az);
-  vec3 col = alb*(uLightCol*diff*sh + amb + lanternLight(vP, n)) + tcol*uLightCol*trans*sh;
-  col += uLightCol*pow(max(dot(n, hh), 0.), 60.)*gloss*sh*(.06 + 1.5*fres) + skyBase(reflect(-v, n))*fres*gloss*ao*.6*inAir(vP);
+  vec3 col = alb*(uLightCol*diff*sh + amb + lanternLight(vP, n)) + tcol*uLightCol*trans*shT;
+  // A soft waxy sheen rather than a hard glint: a broad lobe off each leaf's own tilt (which the wind keeps changing)
+  // with only a little of a tight highlight on top
+  float nh = max(dot(normalize(mix(nc, ns, .3)), hh), 0.);
+  col += uLightCol*(.42*pow(nh, 16.) + .22*pow(nh, 70.))*gloss*sh*(.06 + 1.3*fres) + skyBase(reflect(-v, n))*fres*gloss*ao*.6*inAir(vP);
   o = vec4((underwater(col, vP)*vFog.w + vFog.rgb)*uHdr, 1);
 #endif
 }`;
 // The shadow map only needs each card's leaf outline, so it gets a lean build of the same shader without the shading
 const LEAF_SH_FS = LEAF_FS.replace('#version 300 es\n', '#version 300 es\n#define LEAF_SHADOW\n');
+// The cached shadow map's casters whose shaders return straight away in the shadow pass (stone, bark, crowns, koi, the
+// lanterns, the shishi-odoshi, flowers) are drawn with this empty fragment shader instead: no shading code to carry and
+// no discard, so the depth test can run before it
+const DEPTH_FS = HEAD + `
+out vec4 o; void main(){ o = vec4(0); }`;
 
 // ---- Ground occlusion bake: horizon search over a top-down height map of the whole garden ----
 const AO_FS = HEAD + COMMON + `
@@ -1547,7 +1778,8 @@ void main(){
     o = vec4(applyFog(col, vP)*uHdr, 1); return;
   }
   triplanar(vP*1.6 + 3., n0, 1./1.2, 4., A, B, n, 1.);
-  vec3 alb = A.rgb*vec3(.86,.84,.8);
+  // Old weathered granite: greyer and darker than a fresh cut, in broad blotches where decades of rain have stained it
+  vec3 alb = A.rgb*vec3(.66,.65,.62)*(.65 + .5*noise3(vP*3.3 + 1.));
   vec4 mA = texture(uMatA, vec3(vP.xz*2., 0.));
   // Crevices: where the stacked pieces meet, grime and moss gather in the joint
   float crev = 0.;
@@ -1557,16 +1789,27 @@ void main(){
   // Chipped arrises: pale fresh granite where the hexagon's corners have been knocked over the years
   float hex = step(ly, .12) + step(.5, ly)*step(ly, .9) + step(1.11, ly)*step(ly, 1.15);
   float edge = abs(fract(ang/1.0472 + .5) - .5)*1.0472*rad;
-  float chip = (1. - smoothstep(.0, .008 + .012*noise3(vP*22.), edge))*hex*(1. - moss);
+  // The hexagon's corners are worn round: the normal turns toward the corner over a couple of centimetres, the stone
+  // there rubbed a little paler, with only the odd fresh chip
+  float wearE = (1. - smoothstep(.0, .024, edge))*hex;
+  n = normalize(mix(n, vec3(lp.x, 0., lp.z)/max(rad, 1e-3), wearE*.5));
+  float chip = (1. - smoothstep(.0, .006 + .01*noise3(vP*22.), edge))*hex*(1. - moss)*smoothstep(.5, .62, noise3(vP*7. + 4.));
   // Weathering: dark rain streaks running down the sides, pale and orange lichen rosettes, damp stone at the foot
   float streak = smoothstep(.45, .85, noise(vec2(ang*9., 0.)) + noise(vec2(ang*31., ly*1.5))*.35)*(1. - n0.y*n0.y);
   alb *= 1. - .35*streak*(.6 + .4*noise3(vP*20.));
   alb *= 1. - .35*crev;
-  alb = mix(alb, A.rgb*vec3(1.15,1.1,1.02) + .04, chip*.8);
+  alb *= 1. + .14*wearE*(1. - moss);
+  alb = mix(alb, A.rgb*vec3(1.1,1.07,1.) + .03, chip*.75);
   float lich = smoothstep(.62, .7, noise3(vP*9. + 2.)*.75 + noise3(vP*31.)*.25)*(1. - moss);
-  alb = mix(alb, mix(vec3(.62,.64,.55), vec3(.72,.46,.12), step(.82, noise3(vP*4. + 9.))), lich*.75);
+  // and crisp round lichen rosettes, grey-white and a few ochre, scattered over the open faces
+  vec3 lq3 = vP*14. + 3., li3 = floor(lq3);
+  vec3 lr3 = fract(lq3) - .5 - (vec3(hash3(li3), hash3(li3 + 7.1), hash3(li3 + 3.3)) - .5)*.5;
+  float lrad = .12 + .22*hash3(li3 + 5.), lrd = length(lr3) + (noise3(vP*60.) - .5)*.12, lon = step(.45, hash3(li3 + 9.))*(1. - moss);
+  alb *= 1. - .35*lon*smoothstep(lrad - .07, lrad - .02, lrd)*(1. - smoothstep(lrad, lrad + .04, lrd));   // each rosette's dark rim
+  lich = max(lich*.7, (1. - smoothstep(lrad - .05, lrad, lrd))*lon);
+  alb = mix(alb, mix(vec3(.66,.67,.61), vec3(.6,.45,.17), step(.75, hash3(li3 + 11.)))*(.8 + .3*noise3(vP*40.)), lich*.65);
   float foot = 1. - smoothstep(0., .25, vP.y - groundH(vP.xz));
-  alb = mix(alb, mA.rgb*.8, moss);
+  alb = mix(alb, mA.rgb*vec3(.62,.7,.5), moss);
   alb *= 1. - .3*clamp(foot*.6 + uRain*.6, 0., 1.);
   float sh = shadow(vP, n0);
   float lao = mix(1., mix(.4, 1., aoMap(vP)), 1. - smoothstep(0., .45, vP.y - groundH(vP.xz)));
@@ -1653,6 +1896,11 @@ void main(){
     vec3 alb = A.rgb*vec3(.72,.7,.66)*(.85 + .3*noise3(vP*5.));
     float lich = smoothstep(.64, .7, noise3(vP*13. + 4.)*.7 + noise3(vP*37.)*.3)*(1. - moss);
     alb = mix(alb, vec3(.6,.62,.52), lich*.6);
+    // a few crisp lichen rosettes, grey-white and the odd ochre one, and darker damp stone on the undersides
+    vec3 lq3 = vP*14. + 7., li3 = floor(lq3), lr3 = fract(lq3) - .5 - (vec3(hash3(li3), hash3(li3 + 7.1), hash3(li3 + 3.3)) - .5)*.5;
+    float lrad = .12 + .2*hash3(li3 + 5.), ros = (1. - smoothstep(lrad - .05, lrad, length(lr3) + (noise3(vP*60.) - .5)*.12))*step(.55, hash3(li3 + 9.))*(1. - moss);
+    alb = mix(alb, mix(vec3(.64,.65,.6), vec3(.58,.45,.19), step(.75, hash3(li3 + 11.))), ros*.6);
+    alb *= 1. - .3*smoothstep(.1, -.6, n0.y);
     float foot = 1. - smoothstep(.0, .14, vP.y - groundH(vP.xz) + (noise3(vP*9.) - .5)*.1);
     moss = max(moss, foot*.8);
     alb = mix(alb, mA.rgb*.75, moss);
@@ -1743,14 +1991,29 @@ out vec3 vP, vN, vL; flat out vec2 vPat; out float vFin;
 void main(){
   vec3 p = aPos, n = aNor;
   float t = .5 - p.x, ph = iB.y;
-  float amp = .02 + .11*t*t;
-  p.z += sin(ph - t*5.)*amp;
-  float slope = cos(ph - t*5.)*5.*amp;
-  n.x += slope*n.z; n = normalize(n);
+  // iB.w: how hard the tail beats (0 gliding .. 1.25 chasing) in its whole part /40, how much the body curves into a turn in its fraction
+  float A = floor(iB.w)/40., bend = (fract(iB.w) - .5)/.4;
+  // A travelling wave about one body long runs from head to tail: the head barely yaws, the tail stalk and fin sweep wide.
+  // While turning, the whole body bows into a C toward the side it turns to
+  float env = (.012 + .1*t*t)*A, wv = ph - t*6.;
+  p.z += sin(wv)*env + bend*.32*(p.x*p.x - .06);
+  float slope = cos(wv)*6.*env - sin(wv)*.2*t*A + bend*.64*p.x;
+  n.x -= slope*n.z; n = normalize(n);
   float kind = floor(aFin + .02), fe = (aFin - kind)/.4;
-  // Paired fins scull slowly from the root; the tail's rim trails the body wave a little, like soft membrane
-  if(kind == 2.){ float r = max(abs(p.z) - (p.x > .15 ? .05 : .03), 0.); p.y += (sin(ph*.6 + p.x*3.)*.3 - .06)*r; }
-  if(kind == 1.) p.z += sin(ph - t*5. - 1.4)*(.03 + .25*abs(p.y))*fe;
+  float side = sign(aPos.z + 1e-4);
+  if(kind == 2.){
+    // Pectoral and pelvic fins: they fold back against the body when the koi drives forward, spread to brake and steer
+    // while it glides and on the inside of a turn, and scull with a wave that runs out to the rim, so they bend, not flap
+    float r = max(abs(p.z) - (p.x > .15 ? .05 : .03), 0.);
+    float fold = clamp(A - .35, 0., 1.)*.55*(1. - .6*clamp(bend*side, 0., 1.));
+    float sc = ph*.6 + p.x*3.;
+    p.y += (sin(sc)*.24 - .06)*r + sin(sc - 1.3)*1.5*r*r*(1.2 - .6*A);
+    p.x -= r*fold*.7; p.z -= side*r*fold*.5;
+  }
+  // The tail's soft rim trails the body wave, the lobes lagging most, and flutters a little even while gliding
+  if(kind == 1.) p.z += (sin(wv - 1.2 - fe*.7)*(.03 + .25*abs(p.y))*(.35 + .65*min(A, 1.)) + sin(ph*1.7 + uTime*1.3 + p.y*6.)*.012*(1. - min(A, 1.)))*fe;
+  // Dorsal and anal fins sway a beat behind the body and lean out of a turn
+  if(kind == 3.) p.z += (sin(wv - 1.)*.04*A - bend*.02)*fe;
   if(aFin > 3.5){ float k = clamp((.47 - p.x)/.045, 0., 1.); p.y += sin(ph*1.3 + uTime*2.)*.006*k; p.z *= 1. + .15*sin(ph*.9)*k; }
   p *= iB.x;
   float c = cos(iA.w), s = sin(iA.w);
@@ -1765,6 +2028,7 @@ void main(){
   if(uShadowPass > .5){ o = vec4(0); return; }
   vec3 n = normalize(vN);
   if(vFin > .5) n *= sign(dot(n, uCamPos - vP));
+  vec3 ng = n;
   float kind = floor(vFin + .02), fe = clamp((vFin - kind)/.4, 0., 1.);
   // Deeper fish soften: fine detail (scale edges, glints, pattern borders) fades with the water above them
   float det = exp(-max(-vP.y - .06, 0.)*3.5);
@@ -1778,7 +2042,8 @@ void main(){
   float sh2 = hash(cell + vPat.y*31.);
   // Pattern edges follow the scales, the way real koi patches do: crisp, scalloped where a patch ends against white
   float ew = .025 + .08*(1. - det);
-  float p1 = noise3(q) + (sh2 - .5)*.07 + (.45 - sd)*.05, p2 = noise3(q*2.2 + 9.) + (hash(cell + 5.) - .5)*.07 + (.45 - sd)*.04;
+  float p1 = 0., p2 = 0.;
+  if(pat < 2.5){ p1 = noise3(q) + (sh2 - .5)*.07 + (.45 - sd)*.05; p2 = noise3(q*2.2 + 9.) + (hash(cell + 5.) - .5)*.07 + (.45 - sd)*.04; }
   vec3 white = vec3(.82,.80,.75), red = vec3(.74,.13,.04), black = vec3(.025,.025,.03);
   vec3 alb = white; float metal = 0.;
   if(pat < .5) alb = mix(white, red, smoothstep(.5-ew,.5+ew,p1)*up*smoothstep(.06,.12,t));
@@ -1823,18 +2088,45 @@ void main(){
     fa = mix(.85, (.22 + .3*ray)*(1. - .7*smoothstep(.45, 1., fe)), smoothstep(.0, .3, fe));
   }
   vec3 v = normalize(uCamPos - vP);
-  float sh = shadow(vP, n);
+  float sh = shadow(vP, n), air = inAir(vP);
+  // Below the surface both the sunlight and the line of sight are bent toward the vertical: highlights and the glow
+  // through the fins line up with those bent rays, not the ones above the water
+  vec3 Lr = refract(-uLightDir, vec3(0., 1., 0.), .75), lw = normalize(mix(-Lr, uLightDir, air));
+  vec3 vw = normalize(mix(-refract(-v, vec3(0., 1., 0.), .75), v, air));
   float diff = max((dot(n,uLightDir) + .3)/1.3, 0.);
-  vec3 L = uLightCol*diff*sh*(1. + caustic(vP.xz*3.)*1.1*step(vP.y,0.)*uClarity*max(n.y,0.));
-  float spec = pow(max(dot(n, normalize(v + uLightDir)),0.), mix(40.,90.,metal))*mix(.3,1.6,metal)*sh;
-  // Individual scales catch the sun at slightly different angles
-  spec += pow(max(dot(n, normalize(v + uLightDir)),0.), 12.)*glint*(.25 + metal*1.2)*sh*(.5 + .5*sin(sh2*40. + uTime*2.));
-  spec += eye*pow(max(dot(n, normalize(v + uLightDir)),0.), 300.)*8.*sh;
-  vec3 col = alb*(L*(1.-metal*.5) + ambient(n) + lanternLight(vP,n)) + mix(vec3(1.),alb,metal)*uLightCol*spec*(kind > .5 ? .4 : 1.);
+  // Caustics: the moving net of light the rippled surface focuses, read where this point's sunlight entered the water.
+  // Sharp near the surface and close up, it softens toward its average with depth and where it would shimmer at a distance
+  vec2 fw = fwidth(vP.xz); float cs = (1. - smoothstep(.006, .025, max(fw.x, fw.y)))*(.6 + .4*det), cz = 1.;
+  if(vP.y < 0. && uLightDir.y > .02 && sh*diff > .01 && cs > .02) cz = mix(1., caustic((vP.xz - Lr.xz*vP.y/min(Lr.y, -.1))*6.6), cs);
+  // The net only moves light around: gaps get less than open sunlight, lines several times more; on average the shallows
+  // still gather about twice the plain sun onto a koi's back
+  vec3 L = uLightCol*diff*sh*(1. + (2.2*cz - 1.)*step(vP.y,0.)*uClarity*max(ng.y,0.));
+  vec3 hv = normalize(vw + lw);
+  float nh = max(dot(n, hv), 0.), ngh = max(dot(ng, hv), 0.), nv = max(dot(ng, vw), 0.);
+  float spec = pow(nh, mix(40.,90.,metal))*mix(.3,1.6,metal)*sh;
+  // Wet sheen: the slime coat over the scales is glass-smooth, so the sun leaves a small hard glint and a soft glossy band
+  // on the curve of the back, strongest at grazing angles; under water the coat and the water nearly match, so it fades
+  float wf = .25 + .75*pow(1. - nv, 3.);
+  spec += (pow(ngh, 900.)*14. + pow(ngh, 110.)*.9)*wf*sh*mix(.45, 1., air)*(kind > .5 ? .3 : 1.)*(1. - eye);
+  // Individual scales are tiny mirrors set at their own angles: which ones flash depends on where you look from, and a
+  // thin guanine layer tints the flash from gold through to blue-green as the angle changes
+  float flash = .5 + .5*sin(sh2*40. + dot(vw, vec3(17.,9.,13.)) + uTime*.5);
+  vec3 film = .65 + .35*cos(6.283*(nv*1.6 + sh2*.5 + vec3(0., .33, .67)));
+  vec3 gl3 = pow(nh, 12.)*glint*(.25 + metal*1.2)*sh*flash*mix(vec3(1.), film, .5 + .4*metal);
+  spec += eye*pow(nh, 300.)*8.*sh;
+  // Light from below is only what the dark pond floor sends back, so bellies and undersides go dim in the water
+  vec3 amb = ambient(n)*mix(1., .3 + .7*smoothstep(-.6, .5, n.y), 1. - air);
+  vec3 col = alb*(L*(1.-metal*.5) + amb + lanternLight(vP,n)) + (mix(vec3(1.),alb,metal)*spec*(kind > .5 ? .4 : 1.) + gl3)*uLightCol;
   float kf = .04 + .96*pow(1. - max(dot(n, v), 0.), 5.);
-  col += skyBase(reflect(-v, n))*kf*mix(.35, .8, metal)*(1. + eye*1.5)*mix(.08, 1., inAir(vP));
-  // Sun shining through a fin from behind lights the membrane between the rays
-  if(kind > .5 && kind < 3.5) col += alb*uLightCol*max(-dot(n, uLightDir), 0.)*.35*sh*(.6 + .4*ray);
+  // Mirrored surroundings: the sky above the water; below it mostly the bright window of the surface overhead
+  vec3 rv = reflect(-v, n), env = air > .01 ? skyBase(rv) : uSkyK[6].rgb*smoothstep(-.3, .6, rv.y);
+  col += env*kf*mix(.35, .8, metal)*(1. + eye*1.5)*mix(.08, 1., air);
+  // Sun shining through a fin from behind lights the membrane between the rays, warm and strongest at the thin rim,
+  // and glows hardest when you look toward the sun through it; the thin tail stalk lets a little through too
+  float back = max(-dot(n, lw), 0.), fwd = pow(max(dot(-vw, lw), 0.), 4.);
+  vec3 sss = alb*vec3(1., .78, .6)*(1. - .5*metal), glow = vec3(0.);
+  if(kind > .5 && kind < 3.5) glow = sss*uLightCol*(back*.3 + fwd*.9)*sh*(.6 + .4*ray)*mix(.6, 1.25, fe);
+  else if(vFin < .5) col += sss*uLightCol*fwd*.25*smoothstep(.7, .95, t)*sh;
   if(pat > 4.5) col += alb*.2*(.6 + .4*sin(uTime*3. + vL.x*20.));
   col = underwater(col, vP);
   if(fa < .99){
@@ -1843,6 +2135,8 @@ void main(){
     vec3 bg = vec3(.1,.105,.065)*(uLightCol*max(uLightDir.y, 0.)*1.3 + ambient(vec3(0,1,0)));
     col = mix(underwater(bg, fp), col, fa);
   }
+  // The light coming through the membrane is not hidden by what shows through it; only the water in front dims it
+  if(kind > .5 && kind < 3.5){ float d = max(-vP.y, 0.); col += glow*exp(-(d + d/max(v.y, .3))*vec3(1.1,.55,.9)*mix(2.6,.85,uClarity)); }
   o = vec4(applyFog(col, vP)*uHdr, 1);
 }`;
 
@@ -2321,7 +2615,15 @@ void main(){ vP = vec3(aPos.x, 0., aPos.y); gl_Position = uVP*vec4(vP,1); }`;
 
 const WATER_FS = HEAD + COMMON + `
 in vec3 vP; out vec4 o;
-uniform sampler2D uRefr, uSim, uRefl; uniform vec4 uSimBox, uFall, uPads[10]; uniform vec2 uRes; uniform float uSimTexel, uSimK, uWind, uReflOn;
+uniform sampler2D uRefr, uSim, uRefl, uRefrD; uniform vec4 uSimBox, uFall, uPads[10], uKoiW[12]; uniform vec2 uRes; uniform float uSimTexel, uSimK, uWind, uReflOn, uDepthOn, uKoiN;
+// How far below the surface the thing seen at screen point uv lies: from the scene's depth (copied with the colour
+// before the water is drawn), the view ray's length from the surface to it, times its downward slope. A koi just under
+// the surface is a few centimetres down even where the floor beneath it is a metre deep.
+float behindDepth(vec2 uv, float zw, float dist, float vdy, float fallback){
+  if(uDepthOn < .5) return fallback;
+  float zb = 40./(400.05 - (texture(uRefrD, uv).r*2. - 1.)*399.95);
+  return clamp((zb - zw)*dist/zw*vdy, 0., 2.5);
+}
 // Raindrops on the pond, three sizes of cell with one drop each at its own time: the slope of a few rings spreading
 // out and dying away (xy), and a bright little crown of spray in the first instant (z). Each size fades out where its
 // rings would be finer than a pixel, leaving only the roughening below. w: the height of the rings.
@@ -2381,9 +2683,37 @@ void main(){
     padOcc = max(padOcc, 1. - smoothstep(-.01, .07, rg));
     n.xz += dq/max(dl, 1e-3)*exp(-max(rg, 0.)*90.)*.35;
   }
+  // Koi cruising just under the surface: the water heaves in a low smooth swell over the back, and a V of fine crests
+  // (the Kelvin angle, about 19 degrees each side) trails from the head and dies away behind it
+  vec2 wk = vec2(0.);
+  for(int i = 0; i < 12; i++){
+    if(float(i) >= uKoiN) break;
+    vec4 K = uKoiW[i];
+    vec2 dk = p - K.xy; if(dot(dk, dk) > 2.6) continue;
+    vec2 fw = vec2(cos(K.z), sin(K.z)), sd = vec2(-fw.y, fw.x);
+    float a = dot(dk, fw), c = dot(dk, sd), b = -a;
+    // the swell: a long low hump over the body, its slope tilting the surface away from the fish's back
+    float ab = a + .26, sw = exp(-ab*ab*12. - c*c*70.);
+    wk += (fw*ab*24. + sd*c*140.)*sw*.015*K.w;
+    // the wake arms: crests along |c| = .36 b, moving with the fish, fading out behind it
+    if(b > 0. && b < 1.6){
+      float ac = abs(c), off = ac - .36*b, wdt = .025 + .05*b;
+      float arm = exp(-off*off/(wdt*wdt))*(1. - b/1.6)*smoothstep(0., .12, b);
+      float ph = b*48. + ac*30. - t*5.;
+      vec2 nrm = normalize(sd*sign(c) - fw*.36);
+      wk += nrm*cos(ph)*arm*.13*K.w;
+      // and the short transverse ripples filling the inside of the V
+      float inV = smoothstep(.36*b, .2*b, ac)*(1. - b/1.6)*smoothstep(.05, .3, b);
+      wk += fw*cos(b*42. - t*6.)*inV*.05*K.w;
+    }
+  }
+  // a wake is broad enough to bend the view of the floor as well as the mirror
+  n.xz += wk; nRef += wk*.5;
   n = normalize(n);
   vec3 v = normalize(vP - uCamPos);
-  float fres = .02 + .98*pow(1. - max(dot(-v,n),0.), 5.);
+  // Fresnel from the surface with its finest tilt halved: at a slant a pixel spans many ripples and sees their average,
+  // so the mirror stays steady at grazing angles instead of breaking up wherever one ripple faces you
+  float fres = .02 + .98*pow(1. - max(dot(-v, normalize(n*vec3(.5, 1., .5))), 0.), 5.);
   vec3 r = reflect(v, n); r.y = max(r.y, .02);
   // With true reflections on, the sky-and-treeline guess below is never seen, so it is only worked out without them
   vec3 env;
@@ -2407,21 +2737,30 @@ void main(){
   vec2 sl = nRef + (n.xz/n.y - nRef)*.25;
   vec3 nr = normalize(vec3(sl.x, 1., sl.y));
   vec3 rd0 = refract(v, vec3(0., 1., 0.), .75), rdw = refract(v, nr, .75);
-  float dz = depth*.8 + .01;
+  // What lies under this point of the surface: the floor, or a koi much nearer the top. The shift is worked out for
+  // whichever is there, so a fish just under the skin stays sharp rather than being smeared like the floor beneath it
+  float zw = 1./gl_FragCoord.w, vdist = length(vP - uCamPos), vdy = max(-v.y, 0.);
+  float hb0 = min(behindDepth(gl_FragCoord.xy/uRes, zw, vdist, vdy, depth), depth + .05);
+  float dz = hb0*.8 + .01;
   vec4 c0 = uVP*vec4(vP + rd0*(dz/min(rd0.y, -.05)*-1.), 1.), c1 = uVP*vec4(vP + rdw*(dz/min(rdw.y, -.05)*-1.), 1.);
   vec2 roff = clamp((c1.xy/c1.w - c0.xy/c0.w)*.5*1.6, -.04, .04);
-  vec3 refr = texture(uRefr, gl_FragCoord.xy/uRes + roff).rgb/uHdr;
+  vec2 ruvR = gl_FragCoord.xy/uRes + roff;
+  vec3 refr = texture(uRefr, ruvR).rgb/uHdr;
+  // The length of water the light crosses to reach the eye from what is seen: the absorption and the light scattered
+  // back out both grow with it, so a koi near the top keeps its colour and contrast while the deep floor sinks to olive
+  float hb = min(behindDepth(ruvR, zw, vdist, vdy, depth), depth + .05);
   // Pond water is stained by algae and leaf tannin, unevenly: the floor fades to olive and then to dark with depth,
   // more so when you look through it at a slant, so the shallows stay clear and the middle reads as deep
-  float vy = max(-v.y, .2), stain = noise(p*.6 + 3.);
+  float vy = max(-v.y, .07), stain = noise(p*.6 + 3.);
   vec3 absorb = mix(vec3(.5,.42,.95), vec3(.44,.45,1.05), stain)*mix(1.8, 1., uClarity);
-  refr *= exp(-absorb*depth*(.6 + .7/vy))*(1. - .4*padOcc);
+  float wpath = hb*(.7 + .8/vy);
+  refr *= exp(-absorb*wpath)*(1. - .4*padOcc);
   // Light scattered back out of the water column by algae and fine silt. The sunlit part comes in shafts: sample the
   // view ray at two depths (jittered each frame, so TAA fills in between) and ask how much light the surface focused toward each point (traced back up the
   // refracted sun ray to where it entered), so bright streaks hang in the water and drift with the ripples
   vec3 Lr = refract(-uLightDir, vec3(0., 1., 0.), .75);
-  float shaft = 1., cz = min(depth, .9);
-  if(uLightDir.y > .02 && depth > .03){
+  float shaft = 1., cz = min(hb, .9);
+  if(uLightDir.y > .02 && hb > .03){
     shaft = 0.;
     float jt = hash(gl_FragCoord.xy + fract(t*7.)*31.);
     for(int i = 0; i < 2; i++){
@@ -2435,7 +2774,7 @@ void main(){
   float sunIn = max(uLightDir.y, 0.)*sh;
   vec3 stc = mix(vec3(.008,.015,.006), vec3(.011,.015,.006), stain);
   vec3 scat = stc*(uLightCol*sunIn*.6*(.35 + .65*shaft) + ambient(vec3(0,1,0)));
-  refr += (1. - fres)*scat*(1. - exp(-depth*2.5))*(1.1 - .5*uClarity);
+  refr += (1. - fres)*scat*(1. - exp(-wpath*1.3))*(1.1 - .5*uClarity);
   // Suspended silt: motes drifting at two depths, catching the sun, seen through the bent surface (so they swim
   // with parallax against the floor). Each is drawn at least a pixel wide and dimmed to match, so they never sparkle
   float wdist = length(vP - uCamPos);
@@ -2443,6 +2782,7 @@ void main(){
     float pxw = wdist*1.2/uRes.y, mote = 0.;
     for(int i = 0; i < 2; i++){
       float zm = (i == 0 ? .12 : .32)*min(depth/.5, 1.);
+      if(zm > hb) continue;   // hidden behind a koi nearer the top
       vec2 mq = (vP.xz + rdw.xz*(zm/max(-rdw.y, .05)) + vec2(t*.011, -t*.007)*(1. + float(i)))*24. + float(i)*7.3;
       vec2 mi = floor(mq), mf = fract(mq) - .5 - (vec2(hash(mi + 2.), hash(mi + 9.)) - .5)*.6;
       float hm = hash(mi + 41.*float(i)), rr = .003 + .004*fract(hm*13.), rw = max(rr, pxw*.7);
@@ -2458,11 +2798,24 @@ void main(){
   // The sun's glare follows the Fresnel term: faint looking straight down into the water, strong at a slant
   float fsun = clamp(fres*25., .4, 1.5);
   col += uLightCol*pow(max(dot(r,uLightDir),0.), spw)*14.*(spw/700.)*sh*shore*fsun;
-  // Fine glitter where small ripples catch the sun
-  if(wd < 18. && uLightDir.y > .02 && uWind > 0.){
-    vec2 gq = p*38. + vec2(t*1.3, -t*1.1);
-    vec3 ng = normalize(n + vec3(noise(gq) - .5, 0., noise(gq + 31.) - .5)*.55);
-    col += uLightCol*pow(max(dot(reflect(v, ng), uLightDir), 0.), 2200.)*45.*fsun*sh*shore*uWind*smoothstep(.02,.2,uLightDir.y)*(1. - smoothstep(6., 18., wd));
+  // Glitter: the capillary ripples too small to model are tiny tilted mirrors. Each cell of the surface holds one,
+  // tilted at random (more steeply in wind, gusts and rain) and changing a few times a second; it flashes when it happens
+  // to throw the sun straight at you. So the sun's path on the water breaks into sparkles, dense where the surface's
+  // own tilt points it near the sun and thinning out away from it. Each flash is drawn at least about a pixel wide and
+  // dimmed to match, and fades out where the cells shrink below a pixel and the broad highlight above takes over.
+  float sig = .045 + .06*uWind + .1*gust + .1*uRain;
+  // (a facet can turn the reflection by at most about four times sig, so the rest of the pond skips this)
+  if(wd < 14. && uLightDir.y > .02 && 1. - dot(r, uLightDir) < 10.*sig*sig){
+    vec2 gq = p*46. + vec2(t*.05, -t*.04), ci = floor(gq), cf = fract(gq) - .5;
+    float h1 = hash(ci), ph = t*(1.6 + 2.2*h1) + h1*13., k = floor(ph);
+    vec2 g = (vec2(hash(ci + k*.37 + 1.7), hash(ci - k*.53 + 8.3)) - .5)*sig*3.;
+    float al = dot(reflect(v, normalize(n + vec3(g.x, 0., g.y))), uLightDir);
+    if(al > .998){
+      float pxc = max(fwidth(gq.x), fwidth(gq.y)), rr = .16, rw = max(rr, pxc*.6);
+      float spot = smoothstep(rw, rw*.3, length(cf - (vec2(hash(ci + 5.), hash(ci + 9.)) - .5)*.5))*(rr*rr)/(rw*rw);
+      col += uLightCol*clamp(1. - (1. - al)*500., 0., 1.)*sin(fract(ph)*3.1416)*spot*(1. - smoothstep(.5, 1.2, pxc))
+            *40.*fsun*sh*shore*smoothstep(.02, .2, uLightDir.y)*(1. - smoothstep(8., 14., wd));
+    }
   }
   vec3 fcol = vec3(.11,.10,.065)*(ambient(vec3(0,1,0)) + uLightCol*max(uLightDir.y, 0.)*sh*.8);
   // Tiny floating specks carried on the same slow drift
@@ -2672,12 +3025,13 @@ void main(){
   float ang = hash(wp*5.7)*6.2832; vec2 ax = vec2(cos(ang), sin(ang));
   vec2 lean = (vec2(hash(wp*7.3), hash(wp*9.1)) - .5)*1.15 + cd/(cdl + 1e-3)*.6*smoothstep(.02, .2, cdl);
   lean -= normalize(wp*vec2(1., 1.2) + 1e-4)*bank*(.5 + .5*hash(wp*19.3))*.9;   // the pond's centre is the origin
+  lean += STRIPE*lawnStripe(wp, sd)*.4*(1. - under)*(1. - zone)*(1. - path);      // laid one way or the other by the mower
   float wf = (.8 + .5*hash(wp*13.7))*(1. - .35*under)*(1. - .3*rough);   // (long rough grass: finer blades)   // the blade's width, carried as the length of its facing
   if(kind > .955){ wf = 1.; lean *= 1.8; }
   if(seed > .5){ wf = 1.; lean *= .35; }
   tA = vec4(wp, h, grassGround(wp, sd)); tB = vec4(ax*wf, lean);
   // The blade's own colour, from the lawn's patches where it grows (the same all along the blade): GRASS_FS
-  float dry = lawnDry(wp); tD = vec4(lawnCol(wp, dry), dry);
+  float dry = lawnDry(wp, sd); tD = vec4(lawnCol(wp, dry), dry);
 }`;
 const GRASS_BAKE_FS = HEAD + `out vec4 o; void main(){ o = vec4(0.); }`;
 
@@ -2716,6 +3070,10 @@ void main(){
   vec3 col = (alb*uLightCol*diff*self + alb*vec3(1.15,1.3,.55)*uLightCol*back)*sh + alb*(ambient(n)*(.3 + .7*vH)*gao + (uGlow > 0. ? lanternLight(vP, n) : vec3(0)));
   col *= mix(1., gao, .3);
   col += uLightCol*pow(max(dot(n, normalize(v + uLightDir)), 0.), 28.)*mix(.06, .3, uRain)*vH*sh;
+  // Low sun: much of the light seen from a lit lawn has passed through a blade on the way, and leaves pass green far
+  // better than red, so grass under an orange evening sun stays a rich gold-green (the far turf gets the same: GROUND_FS)
+  float lowS = (1. - smoothstep(.08, .45, uLightDir.y))*smoothstep(-.02, .04, uSunDir.y);
+  col += alb*vec3(.45,1.,.35)*uLightCol*lowS*sh*.35*(.4 + .6*vH);
   // Dew on the tips at dawn and after rain: tiny bright points that catch the sun
   float dew = max(uMist, uRain*.6)*step(.7, hash(floor(vP.xz*90.) + floor(vH*6.)))*smoothstep(.55, .9, vH);
   if(dew > 0.) col += uLightCol*pow(max(dot(reflect(-v, n), uLightDir), 0.), 120.)*dew*3.*sh*(1. - smoothstep(3., 8., length(vP - uCamPos)));
@@ -3653,7 +4011,7 @@ let SKYLUT=null,SKYSUN=null,TAA={on:false,first:1,n:0,prev:null},SHISHI=null,tra
 
 function makeKoi(pattern,w){
   let x,z;do{x=(rand()-.5)*6;z=(rand()-.5)*5}while(groundH(x,z)>-.5);
-  return{x,z,y:-.4,h:rand()*6.28,v:.15,w,sat:.2+rand()*.4,ph:rand()*10,pat:pattern,seed:rand(),depth:-.17-rand()*.2,wh:rand()*6.28,wT:0,wk:0};
+  return{x,z,y:-.4,h:rand()*6.28,v:.15,w,sat:.2+rand()*.4,ph:rand()*10,pat:pattern,seed:rand(),depth:-.17-rand()*.2,wh:rand()*6.28,wT:0,wk:0,om:0,A:1,bend:0,gl:0,gt:0};
 }
 function resetGame(){
   G.koi=[0,1,2,0,3,4,1,2].map(p=>makeKoi(p,1.7+rand()*2.3));
@@ -3765,6 +4123,12 @@ function buildShadow(){
   SHADOW.f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,SHADOW.f);
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,SHADOW.t,0);
   gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
+  // Two more maps of the same size hold the garden's own casters: one finished, one being redrawn (see shadowFrame)
+  for(const c of SHADOW.c||[]){gl.deleteTexture(c.t);gl.deleteFramebuffer(c.f)}
+  SHADOW.c=[0,1].map(()=>{const t=depthTexture(s),f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,t,0);gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);return{t,f}});
+  SHADOW.cur=-1;SHADOW.job=0;SHADOW.ready=false;SHADOW.key=null;
+  if(meshes.blobCull)shadowLists();
 }
 // Fill the ground mesh's per-vertex height and normal (attribute 1) on the GPU, with the same height field the shaders use
 function bakeGround(n){
@@ -3803,7 +4167,7 @@ function bakeBlobs(nv,n){
   for(const[k,v]of[[gl.TEXTURE_MIN_FILTER,gl.NEAREST],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]])gl.texParameteri(gl.TEXTURE_2D,k,v);
   gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,buf);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,nv,n,0,gl.RGBA,gl.FLOAT,0);gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER,null);
   gl.activeTexture(gl.TEXTURE0);gl.deleteBuffer(buf);gl.deleteProgram(p);
-  BLOBBAKE={uBlobBake:{tex:t,unit:12}};   // passed to use() after the pass's own uniforms
+  BLOBBAKE={uBlobBake:{tex:t,unit:12},get uWindAmt(){return P.w}};   // passed to use() after the pass's own uniforms (and the wind for the crowns' sway)
 }
 function setQuality(q){
   P.q=q;DYN.s=1;DYN.good=0;const Q=QUALITY[q];
@@ -3819,7 +4183,8 @@ function resize(force){
   for(const k in RT)free(RT[k]);
   const hw=Math.max(1,w>>1),hh=Math.max(1,h>>1),qw=Math.max(1,w>>2),qh=Math.max(1,h>>2);
   const ew=Math.max(1,w>>3),eh=Math.max(1,h>>3),sw=Math.max(1,w>>4),shh=Math.max(1,h>>4);
-  RT={scene:target(w,h,true),refr:target(w,h),a1:target(hw,hh),b1:target(hw,hh),a2:target(qw,qh),b2:target(qw,qh),a3:target(ew,eh),b3:target(ew,eh),a4:target(sw,shh),b4:target(sw,shh),s1:target(qw,qh),s2:target(qw,qh),ldr:target(w,h,false,{internal:gl.RGBA8,type:gl.UNSIGNED_BYTE})};
+  RT={scene:target(w,h,true),refr:target(w,h,'tex'),a1:target(hw,hh),b1:target(hw,hh),a2:target(qw,qh),b2:target(qw,qh),a3:target(ew,eh),b3:target(ew,eh),a4:target(sw,shh),b4:target(sw,shh),s1:target(qw,qh),s2:target(qw,qh),ldr:target(w,h,false,{internal:gl.RGBA8,type:gl.UNSIGNED_BYTE})};
+  if(!RT.refr.ok){free(RT.refr);RT.refr=target(w,h);RT.refr.d=null}   // no depth copy: the water falls back to the floor's depth
   if(QUALITY[P.q].refl)RT.refl=QUALITY[P.q].reflFull?target(w,h,true):target(hw,hh,true);
   TAA.on=false;TAA.first=1;
   if(QUALITY[P.q].taa){const s2=target(w,h,'tex');
@@ -3846,7 +4211,7 @@ function init(){
   const ico=icosphere(),blobs=buildBlobs(),koi=koiGeometry(),lan=lanternGeometry(),dsc=disc(32);
   meshes.blobs=mesh([[0,3,ico.pos],[1,3,ico.pos],[2,1,Float32Array.from({length:blobs.n},(_,i)=>i),1],[3,4,blobs.A,1],[4,4,blobs.B,1]],ico.idx);meshes.blobN=blobs.n;meshes.blobCull=blobCullSetup(meshes.blobs,blobs.A,blobs.B,blobs.n);
   bakeBlobs(ico.pos.length/3,blobs.n);
-  const lv=buildLeaves();meshes.leaf=mesh([[0,2,new Float32Array([-1,-1,1,-1,-1,1,1,1])],[3,4,lv.A,1],[4,4,lv.B,1],[5,4,lv.C,1]],new Uint32Array([0,1,2,2,1,3]));meshes.leafAll=lv.n;
+  const lv=buildLeaves();meshes.leaf=mesh([[0,2,new Float32Array([-1,-1,1,-1,-1,1,1,1])],[3,4,lv.A,1],[4,4,lv.B,1],[5,4,lv.C,1]],new Uint32Array([0,1,2,2,1,3]));meshes.leafAll=lv.n;meshes.leafSrc=lv;
   meshes.body=mesh([[0,3,ico.pos],[1,3,ico.pos],[3,4,new Float32Array(16),1,1],[4,4,new Float32Array(16),1,1]],ico.idx);
   meshes.dyn=mesh([[0,3,ico.pos],[1,3,ico.pos],[3,4,new Float32Array((MAX_PELLETS+FIREFLIES+LANTERNS+10+MAX_SPLASH)*4),1,1],[4,4,new Float32Array((MAX_PELLETS+FIREFLIES+LANTERNS+10+MAX_SPLASH)*4),1,1]],ico.idx);
   meshes.koi=mesh([[0,3,koi.pos],[1,3,koi.nor],[2,1,koi.fin],[3,4,new Float32Array(MAX_KOI*4),1,1],[4,4,new Float32Array(MAX_KOI*4),1,1]],koi.idx);
@@ -4083,12 +4448,23 @@ function update(dt){
     if(groundH(ax,az)>-.32){const l=groundH(f.x+Math.cos(f.h+.8)*pr,f.z+Math.sin(f.h+.8)*pr),r=groundH(f.x+Math.cos(f.h-.8)*pr,f.z+Math.sin(f.h-.8)*pr);
       want=f.h+(l<r?1.6:-1.6);f.wh=want}
     for(const o of G.koi){if(o===f)continue;const dx=f.x-o.x,dz=f.z-o.z,d=Math.hypot(dx,dz);if(d<.45&&d>1e-3){f.x+=dx/d*(.45-d)*dt;f.z+=dz/d*(.45-d)*dt}}
-    const rate=tgt?2.6:1.1;f.h+=clamp(angDiff(want,f.h),-rate*dt,rate*dt);
-    f.v+=(speed-f.v)*Math.min(1,dt*2);
+    // Turns build up and ease off instead of snapping: a cruising koi swings round slowly and slows into a sharp turn,
+    // a hungry one whips round. Cruising koi swim in bursts: a few tail beats, then a long glide with the tail still
+    const ad=angDiff(want,f.h),rate=tgt?2.6:.75;
+    f.om+=(clamp(ad*(tgt?5:1.4),-rate,rate)-f.om)*Math.min(1,dt*(tgt?8:1.8));f.h+=f.om*dt;
+    let At=1;
+    if(tgt)At=1.25;
+    else{f.gt-=dt;if(f.gt<=0){f.gl=f.gl?0:1;const r=Math.abs(Math.sin(f.seed*91.7+time*1.37)*4375.85)%1;f.gt=f.gl?1.4+2*r:.9+1.3*r}
+      speed*=1-.45*Math.min(1,Math.abs(ad)/1.6);
+      if(speed<=.07)At=.45;else if(f.gl)At=.1;else speed*=1.3}
+    f.A+=(At-f.A)*Math.min(1,dt*(At>f.A?4:1.5));
+    // Gliding, only the water's drag slows it
+    if(At===.1)f.v*=1-.2*dt;else f.v+=(speed-f.v)*Math.min(1,dt*2);
     const nx=f.x+Math.cos(f.h)*f.v*dt,nz=f.z+Math.sin(f.h)*f.v*dt;
     if(groundH(nx,nz)<-.22){f.x=nx;f.z=nz}else f.h+=2*dt;
     f.y+=(f.ty-f.y)*Math.min(1,dt*1.5);f.y=Math.max(f.y,groundH(f.x,f.z)+.12);
-    f.ph+=dt*(3+f.v*14);
+    f.ph+=dt*(3+f.v*14)*(.35+.65*Math.min(f.A,1));
+    f.bend+=(clamp(f.om/Math.max(f.v,.1)*L*.45,-1,1)-f.bend)*Math.min(1,dt*3);
     if(f.y>-.17){f.wk-=dt;if(f.wk<0){f.wk=.15;addDrop(hx,hz,.05,.025)}}
   }
 
@@ -4185,10 +4561,12 @@ function skyLutTexel(sun,i,j){
     for(let m=0;m<6;m++){const q=(m+.5)*lt,e=dens(Math.hypot(p[0]+s[0]*q,p[1]+s[1]*q,p[2]+s[2]*q)-Rg);lo[0]+=e[0]*lt;lo[1]+=e[1]*lt;lo[2]+=e[2]*lt}
     for(let c=0;c<3;c++){const T=Math.exp(-(bR[c]*(od[0]+lo[0])+bMe*(od[1]+lo[1])+bO[c]*(od[2]+lo[2])));sR[c]+=T*dd[0]*dt;sM[c]+=T*dd[1]*dt;sMS[c]+=T*(bR[c]*dd[0]+bM*dd[1])*dt}}
   const sm=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
-  const gold=sm(.34,.05,sun[1])*sm(-.1,0,sun[1]),low=1-sm(0,.9,dy),tw=sm(-.1,1,mu),zk=sm(.2,1,dy);
-  const A=[1.16,.86,.96],B=[1.6,.84,.45],Z=[.68,.8,1.05];
+  const gold=sm(.34,.05,sun[1])*sm(-.1,0,sun[1]),tw=sm(-.1,1,mu),t2=tw*tw;
+  const band=1-sm(0,.1+.22*t2,dy),peach=sm(.02,.14,dy)*(1-sm(.24,.46,dy)),hi=sm(.3,.85,dy);
+  const BA=[1.6,1.02,.78],BB=[1.6,1.16,.72],PA=[1.35,.92,.68],PB=[1.3,.98,.62],Z=[.4,.62,1.12];
   return[0,1,2].map(c=>{let v=(sR[c]*bR[c]*pR+sM[c]*bM*pM+sMS[c]*.1193662)*12;
-    v*=1+((A[c]+(B[c]-A[c])*tw*tw)-1)*gold*low*low*.9;v*=(1+(Z[c]-1)*gold*zk)*(1-.22*gold);return f16(v)});
+    const g=(1+(BA[c]+(BB[c]-BA[c])*t2-1)*band)*(1+(PA[c]+(PB[c]-PA[c])*t2-1)*peach)*(1+(Z[c]-1)*hi);
+    v*=1+(g*.84-1)*gold;const ms=Math.max(mu,0);v+=[1,.62,.3][c]*(Math.pow(ms,6)*.25+Math.pow(ms,48)*1.2)*gold;return f16(v)});
 }
 // The per-frame sky, haze and ambient constants the shaders' skyBase/skyHigh/applyFog/ambient read (COMMON's uSkyK)
 const SKYK=new Float32Array(44);
@@ -4246,7 +4624,7 @@ function fillDynamic(L){
     DB={kA:F(MAX_KOI),kB:F(MAX_KOI),dA:F(n),dB:F(n),bA:F(4),bB:new Float32Array([.17,.3,.17,0, .1,.12,.1,0, .14,.45,.14,0, .26,.12,.26,0]),wA:F(28),wB:F(28),yA:F(24),yB:F(24),yC:F(24),gA:F(FIREFLIES),gB:F(FIREFLIES),gC:F(FIREFLIES),fA:F(nf),fB:F(nf)}}
   // Koi instances
   const{kA,kB}=DB,nk=Math.min(MAX_KOI,G.koi.length);
-  for(let i=0;i<nk;i++){const f=G.koi[i];put4(kA,i,f.x,f.y,f.z,f.h);put4(kB,i,.45*Math.cbrt(f.w),f.ph,f.pat+f.seed*.9,0)}
+  for(let i=0;i<nk;i++){const f=G.koi[i];put4(kA,i,f.x,f.y,f.z,f.h);put4(kB,i,.45*Math.cbrt(f.w),f.ph,f.pat+f.seed*.9,Math.round(clamp(f.A,0,1.5)*40)+clamp(f.bend,-1.2,1.2)*.4+.5)}
   upload(meshes.koi,3,kA);upload(meshes.koi,4,kB);
   // Pellets
   const n=MAX_PELLETS+FIREFLIES+LANTERNS+10+MAX_SPLASH,{dA,dB}=DB;let j=0;
@@ -4332,7 +4710,8 @@ function drawShishi(c){
 // Instance culling for the boulders, shrubs, trees and bark: the camera and the pond's mirror each see only part of the
 // garden, so those passes draw just the instances whose bounding sphere reaches their view, packed each frame into
 // a buffer of their own. The sphere is generous (two and a half times the largest radius plus 30 cm) to cover the
-// shaders' bumps, bulges and sway. The shadow map and the AO bake still draw them all from the original buffer.
+// shaders' bumps, bulges and sway. The AO bake still draws them all from the original buffer; the shadow map keeps lists of
+// its own (shadowLists).
 function blobCullSetup(m,A,B,n){
   gl.bindVertexArray(m.vao);const ib=gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING);gl.bindVertexArray(null);
   const S=new Float32Array(n*4);
@@ -4342,39 +4721,264 @@ function blobCullSetup(m,A,B,n){
     for(const l of[2,3,4]){const b=gl.createBuffer(),sz=l===2?1:4;gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,n*sz*4,gl.DYNAMIC_DRAW);
       gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,sz,gl.FLOAT,false,0,0);gl.vertexAttribDivisor(l,1);buf[l]=b}
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bindVertexArray(null);return{vao,buf}};
-  return{A,B,S,n,ca:new Float32Array(n*4),cb:new Float32Array(n*4),ci:new Float32Array(n),pl:new Float32Array(20),scene:mk(),refl:mk()};
+  return{A,B,S,n,ca:new Float32Array(n*4),cb:new Float32Array(n*4),ci:new Float32Array(n),pl:new Float32Array(20),scene:mk(),refl:mk(),
+    sa:new Float32Array(n*4),sb:new Float32Array(n*4),si:new Float32Array(n),solid:mk(),vis:new Uint32Array(n),key:new Float32Array(n)};
 }
+// Copy the j instances listed in ci (with their ca, cb) into pass v's buffers, unless they already hold exactly that list
+function packBlobs(v,ci,ca,cb,j){
+  let same=!!v.last&&v.n===j;if(same)for(let i=0;i<j;i++)if(v.last[i]!==ci[i]){same=false;break}
+  if(!same&&j){gl.bindBuffer(gl.ARRAY_BUFFER,v.buf[2]);gl.bufferSubData(gl.ARRAY_BUFFER,0,ci,0,j);gl.bindBuffer(gl.ARRAY_BUFFER,v.buf[3]);gl.bufferSubData(gl.ARRAY_BUFFER,0,ca,0,j*4);gl.bindBuffer(gl.ARRAY_BUFFER,v.buf[4]);gl.bufferSubData(gl.ARRAY_BUFFER,0,cb,0,j*4);
+    (v.last||(v.last=new Float32Array(ci.length))).set(ci.subarray(0,j))}
+  v.n=j;return{vao:v.vao,n:j};
+}
+// Kinds whose outline BLOB_FS never cuts into: stones, bark, bamboo culms (its leaf-gap discard is for the foliage, kinds 1..5 but 4)
+const blobSolid=k=>k<.5||k===4||k>5.5;
 // Pack the instances seen through M within [x0,x1]x[y0,y1] of clip space (and in front of the near plane) into pass `which`;
-// returns its VAO and instance count
-function cullBlobs(C,which,M,x0,y0,x1,y1){
+// returns its VAO and instance count. Given the eye (the camera's pass), the list is put nearest first and split in two:
+// the foliage stays in `which`, and the solid kinds go to C.solid, returned as .s, for a program that tests depth before shading
+function cullBlobs(C,which,M,x0,y0,x1,y1,eye){
   const P=C.pl,e=[[0,1,x0],[0,-1,x1],[1,1,y0],[1,-1,y1]];
   for(let k=0;k<5;k++){for(let c=0;c<4;c++){const w=M[c*4+3];P[k*4+c]=k<4?e[k][1]*(M[c*4+e[k][0]]-e[k][2]*w):M[c*4+2]+w}
     const l=Math.hypot(P[k*4],P[k*4+1],P[k*4+2])||1;for(let c=0;c<4;c++)P[k*4+c]/=l}
-  const{S,A,B,ca,cb,ci,n}=C;let j=0;
+  const{S,A,B,ca,cb,ci,n,vis,key,sa,sb,si}=C,mir=which==='refl';let j=0;
   for(let i=0;i<n;i++){const x=S[i*4],y=S[i*4+1],z=S[i*4+2],r=-S[i*4+3];let k=0;
+    if(mir&&A[i*4+3]===4&&B[i*4]<.07)continue;   // thin limbs, which BLOB_VS leaves out of the mirror anyway
     for(;k<20;k+=4)if(P[k]*x+P[k+1]*y+P[k+2]*z+P[k+3]<r)break;
-    if(k===20){for(let c=0;c<4;c++){ca[j*4+c]=A[i*4+c];cb[j*4+c]=B[i*4+c]}ci[j]=i;j++}}
-  const v=C[which];
-  if(j){gl.bindBuffer(gl.ARRAY_BUFFER,v.buf[2]);gl.bufferSubData(gl.ARRAY_BUFFER,0,ci,0,j);gl.bindBuffer(gl.ARRAY_BUFFER,v.buf[3]);gl.bufferSubData(gl.ARRAY_BUFFER,0,ca,0,j*4);gl.bindBuffer(gl.ARRAY_BUFFER,v.buf[4]);gl.bufferSubData(gl.ARRAY_BUFFER,0,cb,0,j*4)}
-  return{vao:v.vao,n:j};
+    if(k===20){if(eye){vis[j]=i;key[i]=Math.hypot(x-eye[0],y-eye[1],z-eye[2])-Math.max(B[i*4],B[i*4+1],B[i*4+2])}
+      else{for(let c=0;c<4;c++){ca[j*4+c]=A[i*4+c];cb[j*4+c]=B[i*4+c]}ci[j]=i}j++}}
+  if(!eye)return packBlobs(C[which],ci,ca,cb,j);
+  let nf=0,ns=0;
+  for(const i of vis.subarray(0,j).sort((a,b)=>key[a]-key[b]))
+    if(blobSolid(A[i*4+3])){for(let c=0;c<4;c++){sa[ns*4+c]=A[i*4+c];sb[ns*4+c]=B[i*4+c]}si[ns++]=i}
+    else{for(let c=0;c<4;c++){ca[nf*4+c]=A[i*4+c];cb[nf*4+c]=B[i*4+c]}ci[nf++]=i}
+  const o=packBlobs(C[which],ci,ca,cb,nf);o.s=packBlobs(C.solid,si,sa,sb,ns);return o;
 }
+// ---- Shadow map: a cached layer for the garden, the moving things on top ----
+// The boulders, crowns, bark, leaf cards and the stone lantern only sway a few centimetres, so they go into a cache of
+// their own that is redrawn in the background, a quarter of it each frame (SH_JOBS), and swapped in when complete; the
+// sun's direction for lookups changes only at that swap. Whenever the map is refreshed (every shEvery frames, and at each
+// swap) the finished cache is copied in and the things that really move (koi, you, pellets, fireflies, insects, petals,
+// flowers, the shishi-odoshi) are drawn over it. The cache lists only the casters the shadow shaders would keep: inside the
+// garden's 12.5 m, no in-between bark links, no bamboo cards. A big jump of the sun (a new time of day) rebuilds it at once.
+const SH_JOBS=4;
+function instVAO(attrs,ib){const vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  for(const[l,sz,b,off,div]of attrs){gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,sz,gl.FLOAT,false,0,off);if(div)gl.vertexAttribDivisor(l,1)}
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bindVertexArray(null);return vao}
+function elemBuf(vao){gl.bindVertexArray(vao);const ib=gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING);gl.bindVertexArray(null);return ib}
+// Pack instances `keep` of the per-instance arrays D (each [location, size, Float32Array]) into fresh buffers, and return
+// np VAOs, one per np-th of the list, with their counts
+function packParts(keep,D,vert,ib,np){
+  const bufs=D.map(([l,sz,src])=>{const o=new Float32Array(Math.max(1,keep.length)*sz);keep.forEach((i,j)=>{for(let c=0;c<sz;c++)o[j*sz+c]=src[i*sz+c]});
+    const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,o,gl.STATIC_DRAW);return[l,sz,b]});
+  const cut=k=>Math.round(keep.length*k/np);
+  return{bufs:bufs.map(b=>b[2]),parts:Array.from({length:np},(_,k)=>({n:cut(k+1)-cut(k),vao:instVAO([...vert,...bufs.map(([l,sz,b])=>[l,sz,b,cut(k)*sz*4,1])],ib)}))}
+}
+function freeParts(H){if(!H)return;for(const p of H.parts)gl.deleteVertexArray(p.vao);for(const b of H.bufs)gl.deleteBuffer(b)}
+function shadowLists(){
+  const S=SHADOW;
+  if(!S.blobs){const C=meshes.blobCull,A=C.A,B=C.B,keep=[];
+    for(let i=0;i<C.n;i++)if(!(Math.hypot(A[i*4],A[i*4+2])>12.6||A[i*4+3]===4&&B[i*4+3]>=1.0001))keep.push(i);
+    const bb=meshes.blobs.buf;
+    S.blobs=packParts(keep,[[2,1,Float32Array.from({length:C.n},(_,i)=>i)],[3,4,A],[4,4,B]],[[0,3,bb[0],0,0],[1,3,bb[1],0,0]],elemBuf(meshes.blobs.vao),1)}
+  const f=QUALITY[P.q].leaf,n=Math.floor(meshes.leafAll*f);
+  if(S.leafN!==n){freeParts(S.leaves);const L=meshes.leafSrc,keep=[];
+    for(let i=0;i<n;i++){const k=L.A[i*4+3];if(Math.hypot(L.C[i*4],L.C[i*4+2])>12.6||k>5.5001&&k<6.4999)continue;keep.push(i)}
+    S.leaves=packParts(keep,[[3,4,L.A],[4,4,L.B],[5,4,L.C]],[[0,2,meshes.leaf.buf[0],0,0]],elemBuf(meshes.leaf.vao),SH_JOBS);S.leafN=n}
+}
+// One slice of the cache: a quarter of the leaf cards, and on the first the boulders, crowns and bark and the stone lantern.
+// Closed shapes (the blobs) are drawn front faces only: the face nearest the sun is always a front face, so the depth is the same
+function zProg(k,vs,fs){return progs[k]||=program(vs,fs||DEPTH_FS)}
+function shadowJob(j,c){
+  const S=SHADOW;
+  if(j===0){const pb=zProg('blobZ',BLOB_VS);use(pb,c);use(pb,BLOBBAKE);const p=S.blobs.parts[0];
+    if(p.n){gl.enable(gl.CULL_FACE);gl.bindVertexArray(p.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.blobs.count,gl.UNSIGNED_INT,0,p.n);gl.disable(gl.CULL_FACE)}
+    use(zProg('lanternZ',LANTERN_VS),{...c,uXform:LANTERN});gl.bindVertexArray(meshes.lantern.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.lanternN)}
+  const f=QUALITY[P.q].leaf,pr=progs.leafSh||=program(LEAF_VS,LEAF_SH_FS),p=S.leaves.parts[j];
+  if(p.n){use(pr,{...c,uWindAmt:P.w,uLeafScale:1/Math.sqrt(.55+.45*f)});gl.bindVertexArray(p.vao);gl.drawElementsInstanced(gl.TRIANGLES,6,gl.UNSIGNED_INT,0,p.n)}
+}
+function shadowDynamic(c){
+  const pb=zProg('blobZ',BLOB_VS);use(pb,c);use(pb,BLOBBAKE);gl.enable(gl.CULL_FACE);gl.bindVertexArray(meshes.dyn.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.dyn.count,gl.UNSIGNED_INT,0,meshes.dynN);
+  gl.bindVertexArray(meshes.body.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.body.count,gl.UNSIGNED_INT,0,4);gl.disable(gl.CULL_FACE);
+  // The shishi-odoshi (drawShishi without the falling water, which stays out of the shadow map)
+  if(SHISHI&&meshes.shS){const pp=zProg('propZ',PROP_VS);
+    use(pp,{...c,uXform:SHISHI.xf,uPivot:[0,0,0,0],uShishi:[SHISHI.fill,0,SHISHI.pour==null?99:time-SHISHI.pour,0]});gl.bindVertexArray(meshes.shS.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.shSN);
+    use(pp,{...c,uXform:SHISHI.xf,uPivot:[-.1,.55,0,SHISHI.th]});gl.bindVertexArray(meshes.shR.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.shRN)}
+  use(zProg('koiZ',KOI_VS),c);gl.bindVertexArray(meshes.koi.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.koi.count,gl.UNSIGNED_INT,0,Math.min(MAX_KOI,G.koi.length));
+  if(meshes.flyNS){use(progs.fly,c);gl.bindVertexArray(meshes.fly.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.fly.count,gl.UNSIGNED_INT,0,meshes.flyNS)}
+  if(meshes.flowerN){use(zProg('flowerZ',FLOWER_VS),{...c,uClose:meshes.flowerClose});gl.bindVertexArray(meshes.flower.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.flower.count,gl.UNSIGNED_INT,0,meshes.flowerN)}
+  use(progs.flat,c);gl.bindVertexArray(meshes.flat.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.flat.count,gl.UNSIGNED_INT,0,10);
+}
+// Called before the frame's uniforms are made: swaps in a finished cache, or asks for a rebuild at once when there is no
+// cache yet or the light has turned by more than about a degree. Returns the light's matrix for this frame's lookups.
+function shadowBegin(vp,key){
+  const S=SHADOW;S.full=S.cur<0||!S.key||Math.abs(S.key[0]-key[0])+Math.abs(S.key[1]-key[1])+Math.abs(S.key[2]-key[2])>.02;
+  if(S.full){S.nvp=vp;S.nkey=key.slice();S.job=0;S.ready=false;return vp}
+  if(S.ready){S.cur^=1;S.vp=S.nvp;S.key=S.nkey;S.ready=false;S.dirty=true}
+  if(S.job===0){S.nvp=vp;S.nkey=key.slice()}
+  return S.vp;
+}
+function shadowFrame(common){
+  const S=SHADOW,sz=S.size,du={tex:S.dummy,unit:5},dr={tex:S.dummy,unit:8};
+  const cu=(vp)=>({...common,uVP:vp,uShadowPass:1,uShadow:du,uShadowRaw:dr});
+  gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.viewport(0,0,sz,sz);
+  const build=j=>{const cc=S.c[S.cur<0?0:S.cur^1];gl.bindFramebuffer(gl.FRAMEBUFFER,cc.f);if(j===0)gl.clear(gl.DEPTH_BUFFER_BIT);shadowJob(j,cu(S.nvp))};
+  if(S.full){for(let j=0;j<SH_JOBS;j++)build(j);S.cur=S.cur<0?0:S.cur^1;S.vp=S.nvp;S.key=S.nkey;S.dirty=true;S.full=false}
+  else{build(S.job);if(++S.job===SH_JOBS){S.job=0;S.ready=true}}
+  const ev=QUALITY[P.q].shEvery||1;
+  if(S.dirty||((S.n=(S.n|0)+1)%ev)===0){S.dirty=false;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER,S.c[S.cur].f);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,S.f);
+    gl.blitFramebuffer(0,0,sz,sz,0,0,sz,sz,gl.DEPTH_BUFFER_BIT,gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,S.f);shadowDynamic(cu(S.vp))}
+}
+// The camera's pass: the solid shapes first (stones, bark, culms with their back faces left out, the ground, the stone lantern
+// and the koi), with copies of their shaders that lose the discards that can never fire here (noDiscard), so the GPU can test
+// their depth before shading and treat them as opaque; then the foliage that cuts holes in its outline (crowns and leaf cards),
+// only what reaches the view and nearest first, then the small things. (Opaque first, cut-outs after, as Apple's GPUs want.)
 function drawScene(common,shadowPass){
   const c={...common,uShadowPass:shadowPass?1:0};
-  // The ground only receives shadows; drawing it into the shadow map cost more than anything else there
-  if(!shadowPass){use(progs.ground,{...c,uCell:meshes.cell});gl.bindVertexArray(meshes.ground.vao);gl.drawElements(gl.TRIANGLES,meshes.ground.count,gl.UNSIGNED_INT,0)}
-  use(progs.blob,c);use(progs.blob,BLOBBAKE);
-  {const b=shadowPass||!meshes.blobCull?{vao:meshes.blobs.vao,n:meshes.blobN}:cullBlobs(meshes.blobCull,'scene',c.uVP,-1,-1,1,1);
-  if(b.n){gl.bindVertexArray(b.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.blobs.count,gl.UNSIGNED_INT,0,b.n)}}
-  gl.bindVertexArray(meshes.dyn.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.dyn.count,gl.UNSIGNED_INT,0,meshes.dynN);
-  drawLeaves(c);
-  use(progs.lantern,{...c,uXform:LANTERN});gl.bindVertexArray(meshes.lantern.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.lanternN);
-  drawShishi(c);
+  if(shadowPass||!meshes.blobCull){   // (not used now: the shadow map has its own lists)
+    if(!shadowPass){use(progs.ground,{...c,uCell:meshes.cell});gl.bindVertexArray(meshes.ground.vao);gl.drawElements(gl.TRIANGLES,meshes.ground.count,gl.UNSIGNED_INT,0)}
+    use(progs.blob,c);use(progs.blob,BLOBBAKE);gl.bindVertexArray(meshes.blobs.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.blobs.count,gl.UNSIGNED_INT,0,meshes.blobN);
+    gl.bindVertexArray(meshes.dyn.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.dyn.count,gl.UNSIGNED_INT,0,meshes.dynN);
+    drawLeaves(c);
+    use(progs.lantern,{...c,uXform:LANTERN});gl.bindVertexArray(meshes.lantern.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.lanternN);
+    drawShishi(c);
+    use(progs.koi,c);gl.bindVertexArray(meshes.koi.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.koi.count,gl.UNSIGNED_INT,0,Math.min(MAX_KOI,G.koi.length));
+    {const nf=shadowPass?meshes.flyNS:meshes.flyN;if(nf){use(progs.fly,c);gl.bindVertexArray(meshes.fly.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.fly.count,gl.UNSIGNED_INT,0,nf)}}
+    if(!shadowPass&&meshes.glowN){use(progs.fly,c);gl.bindVertexArray(meshes.glow.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.glowCount,gl.UNSIGNED_INT,0,meshes.glowN)}
+    if(meshes.flowerN){use(progs.flower,{...c,uClose:meshes.flowerClose});gl.bindVertexArray(meshes.flower.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.flower.count,gl.UNSIGNED_INT,0,meshes.flowerN)}
+    if(shadowPass){use(progs.blob,c);gl.bindVertexArray(meshes.body.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.body.count,gl.UNSIGNED_INT,0,4);
+      use(progs.flat,c);gl.bindVertexArray(meshes.flat.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.flat.count,gl.UNSIGNED_INT,0,10)}
+    return}
+  const C=meshes.blobCull,b=cullBlobs(C,'scene',c.uVP,-1,-1,1,1,c.uCamPos);
+  if(b.s.n){const pb=noDiscard('blobSolid',BLOB_VS,BLOB_FS,[CLIP_CUT,'if(cut > 0. && mix(min(lh*1.3, edge*9.), 1. - cr*1.1 + spr*.25, far) < cut*mix(.75, .9, far)) discard;'])||progs.blob;
+    // These are closed and cut no holes, so their back faces never show: leave them out (as the shadow map does)
+    use(pb,c);use(pb,BLOBBAKE);gl.enable(gl.CULL_FACE);gl.bindVertexArray(b.s.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.blobs.count,gl.UNSIGNED_INT,0,b.s.n);gl.disable(gl.CULL_FACE)}
+  use(noDiscard('groundM',GROUND_VS,GROUND_FS,[CLIP_CUT])||progs.ground,{...c,uCell:meshes.cell});drawGroundTiles(C.pl);
+  use(noDiscard('lanternM',LANTERN_VS,LANTERN_FS,[CLIP_CUT])||progs.lantern,{...c,uXform:LANTERN});gl.bindVertexArray(meshes.lantern.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.lanternN);
   use(progs.koi,c);gl.bindVertexArray(meshes.koi.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.koi.count,gl.UNSIGNED_INT,0,Math.min(MAX_KOI,G.koi.length));
-  {const nf=shadowPass?meshes.flyNS:meshes.flyN;if(nf){use(progs.fly,c);gl.bindVertexArray(meshes.fly.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.fly.count,gl.UNSIGNED_INT,0,nf)}}
-  if(!shadowPass&&meshes.glowN){use(progs.fly,c);gl.bindVertexArray(meshes.glow.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.glowCount,gl.UNSIGNED_INT,0,meshes.glowN)}
+  use(progs.blob,c);use(progs.blob,BLOBBAKE);
+  if(b.n){gl.bindVertexArray(b.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.blobs.count,gl.UNSIGNED_INT,0,b.n)}
+  gl.bindVertexArray(meshes.dyn.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.dyn.count,gl.UNSIGNED_INT,0,meshes.dynN);
+  sceneLeaves(c,C.pl,c.uCamPos);
+  drawShishi(c);
+  if(meshes.flyN){use(progs.fly,c);gl.bindVertexArray(meshes.fly.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.fly.count,gl.UNSIGNED_INT,0,meshes.flyN)}
+  if(meshes.glowN){use(progs.fly,c);gl.bindVertexArray(meshes.glow.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.glowCount,gl.UNSIGNED_INT,0,meshes.glowN)}
   if(meshes.flowerN){use(progs.flower,{...c,uClose:meshes.flowerClose});gl.bindVertexArray(meshes.flower.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.flower.count,gl.UNSIGNED_INT,0,meshes.flowerN)}
-  if(shadowPass){use(progs.blob,c);gl.bindVertexArray(meshes.body.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.body.count,gl.UNSIGNED_INT,0,4)}
-  if(shadowPass){use(progs.flat,c);gl.bindVertexArray(meshes.flat.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.flat.count,gl.UNSIGNED_INT,0,10)}
+}
+// The leaf cards drawn at this quality, grouped by crown once (neighbours next to each other, so visible runs merge), and a
+// big crown or hedge split further into 2 m cells, each group with its bounding sphere: it covers every card's corners at their
+// largest (far away), the sway (which moves a crown's cards together) and the bamboo's bend
+function leafGroups(){
+  const f=QUALITY[P.q].leaf,n=Math.floor(meshes.leafAll*f);let R=meshes.leafGrp;
+  if(!R||R.n!==n){
+    const L=meshes.leafSrc,by=new Map();
+    for(let i=0;i<n;i++){const k=L.C[i*4]+','+L.C[i*4+1]+','+L.C[i*4+2];let g=by.get(k);if(!g)by.set(k,g=[]);g.push(i)}
+    const gs=[...by.values()].sort((a,b)=>Math.atan2(L.C[a[0]*4+2],L.C[a[0]*4])-Math.atan2(L.C[b[0]*4+2],L.C[b[0]*4]));
+    const D=new Float32Array(Math.max(1,n)*12),G=[];let o=0;
+    for(const g0 of gs){const cell=new Map();
+      for(const i of g0){const k=Math.floor(L.A[i*4]/2)+','+Math.floor(L.A[i*4+2]/2);let c=cell.get(k);if(!c)cell.set(k,c=[]);c.push(i)}
+      for(const g of cell.values()){let cx=0,cy=0,cz=0,r=0;const s0=o;
+        for(const i of g){cx+=L.A[i*4]/g.length;cy+=L.A[i*4+1]/g.length;cz+=L.A[i*4+2]/g.length}
+        for(const i of g){for(let c=0;c<4;c++){D[o*12+c]=L.A[i*4+c];D[o*12+4+c]=L.B[i*4+c];D[o*12+8+c]=L.C[i*4+c]}
+          r=Math.max(r,Math.hypot(L.A[i*4]-cx,L.A[i*4+1]-cy,L.A[i*4+2]-cz)+3.5*L.B[i*4+3]);o++}
+        G.push([cx,cy,cz,r+.8,s0,o])}}
+    R=meshes.leafGrp={n,D,G}}
+  return R;
+}
+// A pass's own instance buffer (as large as all the cards) and VAO for the grouped cards
+function leafPassVAO(key,R){
+  let V=meshes[key];if(V&&V.R===R)return V;
+  if(V){gl.deleteVertexArray(V.vao);gl.deleteBuffer(V.buf)}
+  const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);gl.bufferData(gl.ARRAY_BUFFER,R.D.byteLength,gl.DYNAMIC_DRAW);
+  const ib=elemBuf(meshes.leaf.vao),vao=gl.createVertexArray();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,meshes.leaf.buf[0]);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ARRAY_BUFFER,buf);for(const l of[3,4,5]){gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,48,(l-3)*16);gl.vertexAttribDivisor(l,1)}
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bindVertexArray(null);
+  return meshes[key]={R,buf,vao,list:null,m:0};
+}
+// Leaf cards in the mirror (High and up): each frame only the crowns whose bounding sphere reaches the mirror's view
+// (the planes cullBlobs just made, pl) are copied in and drawn.
+function reflLeaves(u,pl){
+  const f=QUALITY[P.q].leaf,R=leafGroups(),V=leafPassVAO('reflLeaf',R);
+  let m=0,a=-1,b=-1;gl.bindBuffer(gl.ARRAY_BUFFER,V.buf);
+  const flush=()=>{if(b>a){gl.bufferSubData(gl.ARRAY_BUFFER,m*48,R.D,a*12,(b-a)*12);m+=b-a}};
+  for(const[x,y,z,r,s0,s1]of R.G){let k=0;for(;k<20;k+=4)if(pl[k]*x+pl[k+1]*y+pl[k+2]*z+pl[k+3]<-r)break;
+    if(k<20)continue;if(s0===b)b=s1;else{flush();a=s0;b=s1}}
+  flush();
+  if(m){use(progs.leaf,{...u,uWindAmt:P.w,uLeafScale:1/Math.sqrt(.55+.45*f)});gl.bindVertexArray(V.vao);gl.drawElementsInstanced(gl.TRIANGLES,6,gl.UNSIGNED_INT,0,m)}
+}
+// Leaf cards for the camera: only the crowns whose sphere reaches the view (planes pl, from cullBlobs), nearest crown first so
+// the cards behind fail the depth test sooner. The buffer is refilled only when that list of crowns changes.
+function sceneLeaves(u,pl,eye){
+  const f=QUALITY[P.q].leaf,R=leafGroups(),V=leafPassVAO('sceneLeaf',R),G=R.G,vis=[],key=V.key||(V.key=new Float32Array(G.length));
+  for(let g=0;g<G.length;g++){const[x,y,z,r]=G[g];let k=0;for(;k<20;k+=4)if(pl[k]*x+pl[k+1]*y+pl[k+2]*z+pl[k+3]<-r)break;
+    if(k===20){vis.push(g);key[g]=Math.hypot(x-eye[0],y-eye[1],z-eye[2])-r}}
+  vis.sort((a,b)=>key[a]-key[b]);
+  const L=V.list;
+  if(!L||L.length!==vis.length||vis.some((g,i)=>g!==L[i])){
+    const S=V.S||(V.S=new Float32Array(R.D.length));let m=0;
+    for(const g of vis){const s0=G[g][4],s1=G[g][5];S.set(R.D.subarray(s0*12,s1*12),m*12);m+=s1-s0}
+    if(m){gl.bindBuffer(gl.ARRAY_BUFFER,V.buf);gl.bufferSubData(gl.ARRAY_BUFFER,0,S,0,m*12)}
+    V.list=vis;V.m=m}
+  if(V.m){use(progs.leaf,{...u,uWindAmt:P.w,uLeafScale:1/Math.sqrt(.55+.45*f)});gl.bindVertexArray(V.vao);gl.drawElementsInstanced(gl.TRIANGLES,6,gl.UNSIGNED_INT,0,V.m)}
+}
+// A copy of a program for the camera's pass with discards taken out that can never fire there (uClip is 0, or the kinds drawn
+// never reach them): with no discard left the depth test can run before the fragment shader. Null when the source doesn't
+// match exactly as expected or still discards somewhere, and the caller keeps the original program.
+function noDiscard(key,vs,fs,cuts){
+  if(progs[key]!==undefined)return progs[key];
+  let t=fs;for(const c of cuts){if(t.split(c).length!==2)return progs[key]=null;t=t.replace(c,'')}
+  if(t.includes('discard'))return progs[key]=null;
+  try{return progs[key]=program(vs,t)}catch(e){return progs[key]=null}
+}
+const CLIP_CUT='if(uClip > .5 && vP.y < -.01) discard;';
+// The ground for the camera in 8x8 tiles, each with its box (heights read back once from the bake), so only the tiles that
+// reach the view (planes pl) are drawn, in runs of neighbours. Falls back to the whole grid.
+function drawGroundTiles(pl){
+  const g=meshes.ground;let T=meshes.gTiles;
+  if(!T||T.src!==g){
+    if(T&&T.ib){gl.deleteVertexArray(T.vao);gl.deleteBuffer(T.ib)}
+    T={src:g};
+    try{const res=meshes.groundRes,n=res+1,H=new Float32Array(n*n*4),X=new Float32Array(n*n*2);
+      gl.bindBuffer(gl.ARRAY_BUFFER,g.buf[1]);gl.getBufferSubData(gl.ARRAY_BUFFER,0,H);gl.bindBuffer(gl.ARRAY_BUFFER,g.buf[0]);gl.getBufferSubData(gl.ARRAY_BUFFER,0,X);gl.bindBuffer(gl.ARRAY_BUFFER,null);
+      const nt=8,ts=Math.ceil(res/nt),I=[],tiles=[];
+      for(let tj=0;tj<nt;tj++)for(let ti=0;ti<nt;ti++){const j0=tj*ts,j1=Math.min(res,j0+ts),i0=ti*ts,i1=Math.min(res,i0+ts);if(j0>=j1||i0>=i1)continue;
+        const s0=I.length;let b=[1e9,-1e9,1e9,-1e9,1e9,-1e9];
+        for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const v=j*n+i,x=X[v*2],y=H[v*4+3],z=X[v*2+1];
+          b=[Math.min(b[0],x),Math.max(b[1],x),Math.min(b[2],y),Math.max(b[3],y),Math.min(b[4],z),Math.max(b[5],z)]}
+        for(let j=j0;j<j1;j++)for(let i=i0;i<i1;i++){const a=j*n+i;I.push(a,a+n,a+1,a+1,a+n,a+n+1)}
+        tiles.push([b[0]-.05,b[1]+.05,b[2]-.05,b[3]+.05,b[4]-.05,b[5]+.05,s0,I.length])}
+      if(!(I.length===g.count&&tiles.every(t=>t[2]>-1e8&&t[3]<1e8)))throw 0;
+      const ib=gl.createBuffer(),vao=instVAO([[0,2,g.buf[0],0,0],[1,4,g.buf[1],0,0]],null);
+      gl.bindVertexArray(vao);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(I),gl.STATIC_DRAW);gl.bindVertexArray(null);
+      T={src:g,vao,ib,tiles}}catch(e){}
+    meshes.gTiles=T}
+  if(!T.tiles){gl.bindVertexArray(g.vao);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,0);return}
+  gl.bindVertexArray(T.vao);let a=-1,b=-1;
+  const flush=()=>{if(b>a)gl.drawElements(gl.TRIANGLES,b-a,gl.UNSIGNED_INT,a*4)};
+  for(const[x0,x1,y0,y1,z0,z1,s0,s1]of T.tiles){let k=0;
+    for(;k<20;k+=4)if(pl[k]*(pl[k]>0?x1:x0)+pl[k+1]*(pl[k+1]>0?y1:y0)+pl[k+2]*(pl[k+2]>0?z1:z0)+pl[k+3]<0)break;
+    if(k<20)continue;if(s0===b)b=s1;else{flush();a=s0;b=s1}}
+  flush();
+}
+// While the view stands still the mirror is redrawn only every other frame: all that moves in it then is the garden's slow
+// sway (and the insects), which the ripples hide. Any turn or step redraws it every frame.
+function reflSkip(VP,rf){const R=reflSkip;
+  if(R.rt===rf&&R.vp&&!R.held&&VP.every((v,i)=>Math.abs(v-R.vp[i])<1e-5))return R.held=true;
+  R.rt=rf;R.vp=Float32Array.from(VP);return R.held=false}
+// The ground for the mirror leaves out the pond's floor: every pixel of a triangle wholly under the water would be thrown away
+// by the clip in its shader, but only after it was shaded. Read back once from the baked heights (falls back to the whole grid).
+function reflGround(){
+  const g=meshes.ground;if(meshes.groundRefl&&meshes.groundRefl.src===g)return meshes.groundRefl;
+  let r={src:g,vao:g.vao,count:g.count};
+  try{const res=meshes.groundRes,n=res+1,H=new Float32Array(n*n*4);gl.bindBuffer(gl.ARRAY_BUFFER,g.buf[1]);gl.getBufferSubData(gl.ARRAY_BUFFER,0,H);gl.bindBuffer(gl.ARRAY_BUFFER,null);
+    const I=[],y=v=>H[v*4+3],keep=(a,b,c)=>Math.max(y(a),y(b),y(c))>-.02;
+    for(let j=0;j<res;j++)for(let i=0;i<res;i++){const a=j*n+i;if(keep(a,a+n,a+1))I.push(a,a+n,a+1);if(keep(a+1,a+n,a+n+1))I.push(a+1,a+n,a+n+1)}
+    const ib=gl.createBuffer();
+    const vao=instVAO([[0,2,g.buf[0],0,0],[1,4,g.buf[1],0,0]],null);gl.bindVertexArray(vao);gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(I),gl.STATIC_DRAW);gl.bindVertexArray(null);
+    if(meshes.groundRefl&&meshes.groundRefl.ib){gl.deleteVertexArray(meshes.groundRefl.vao);gl.deleteBuffer(meshes.groundRefl.ib)}
+    r={src:g,vao,ib,count:I.length}}catch(e){}
+  return meshes.groundRefl=r;
 }
 // Where the pond can show on screen this frame, as [u0,v0,u1,v1] in 0..1, or null when it is out of view.
 // Its outline, pushed out a little, is cut at the near plane and projected; the reflection and refraction passes
@@ -4441,6 +5045,13 @@ function frustumPlanes(M){const o=new Float32Array(16);
     o[k*4]=a/l;o[k*4+1]=b/l;o[k*4+2]=c/l;o[k*4+3]=d/l});return o}
 // Where each lily pad floats (x, z, rim radius), for the water's meniscus and shade round it
 const WPADS=new Float32Array(40);
+// Koi near the surface for the water's swell and wake: head position, heading, and how strongly it shows (0 when deep)
+// Only the koi near enough the top to show are packed in, so the shader's loop stops after them (usually none or a few)
+const WKOI=new Float32Array(48);let WKOIN=0;
+function wKoi(){WKOI.fill(0);let j=0;
+  for(const f of G.koi){if(j>=12)break;const near=Math.min(1,Math.max(0,(f.y+.3)/.22)),s=near*near*(.3+.7*Math.min(1,f.v/.35));if(s<.01)continue;
+    const L=.45*Math.cbrt(f.w);WKOI[j*4]=f.x+Math.cos(f.h)*L*.5;WKOI[j*4+1]=f.z+Math.sin(f.h)*L*.5;WKOI[j*4+2]=f.h;WKOI[j*4+3]=s;j++}
+  WKOIN=j;return WKOI}
 function wPads(){WPADS.fill(0);for(let i=0;i<Math.min(10,lilies.length);i++){const l=lilies[i];WPADS[i*4]=l.x;WPADS[i*4+1]=l.z;WPADS[i*4+2]=.98*l.s;WPADS[i*4+3]=1}
   for(let i=lilies.length;i<10;i++){WPADS[i*4]=1e3;WPADS[i*4+1]=1e3}return WPADS}
 function frame(now){
@@ -4460,10 +5071,8 @@ function frame(now){
     VPj=new Float32Array(VP);for(let c=0;c<4;c++){VPj[c*4]+=jit[0]*VP[c*4+3];VPj[c*4+1]+=jit[1]*VP[c*4+3]}}
   const L=lighting();
   const lv=lookAt([L.key[0]*40,L.key[1]*40,L.key[2]*40],[0,0,0],Math.abs(L.key[1])>.99?[0,0,1]:[0,1,0]);
-  let lightVP=mul(ortho(15,1,90),lv.m);
-  // Low and Medium redraw the shadow map every other frame: the sun barely moves between frames, so the saving is free
-  const shSkip=QUALITY[P.q].shEvery>1&&SHADOW.vp&&((SHADOW.n=(SHADOW.n|0)+1)%QUALITY[P.q].shEvery)!==0;
-  if(shSkip)lightVP=SHADOW.vp;else SHADOW.vp=lightVP;
+  // The sun's matrix for this frame's shadow lookups: the one the finished cache was drawn with (see shadowBegin)
+  const lightVP=shadowBegin(mul(ortho(15,1,90),lv.m),L.key);
   const lan=[LANTERN[0],LANTERN[1]+.78,LANTERN[2]];
   const common={uClip:0,uTime:time,uSunDir:L.sun,uLightDir:L.key,uLightCol:L.col,uCamPos:eye,uFog:P.f,uHdr:FMT.hdr,uGlow:L.glow,uClarity:G.clarity,uLantern:lan,uLightVP:lightVP,uRain:W.rain,uFallZ:FALL.z,uPcss:QUALITY[P.q].pcss&&SHADOW.raw?1:0,uFrame:TAA.on?TAA.n+1:0,uSkyOn:SKYLUT?1:0,uSkyLut:{tex:SKYLUT?SKYLUT.t:SIM.zero.t,unit:9},uMatA:{tex:MAT.a,unit:6,arr:1},uMatB:{tex:MAT.b,unit:7,arr:1},uAO:{tex:AO.t,unit:4},uMist:L.mist,uStrid:stridU,uLan:lanU};
   common.uWet=W.wet;
@@ -4473,9 +5082,7 @@ function frame(now){
   if(SKYLUT&&(!SKYSUN||Math.abs(SKYSUN[0]-L.sun[0])+Math.abs(SKYSUN[1]-L.sun[1])+Math.abs(SKYSUN[2]-L.sun[2])>1e-3)){gl.disable(gl.DEPTH_TEST);gl.disable(gl.BLEND);fullscreen(progs.skylut,{uSun:L.sun},SKYLUT);SKYSUN=L.sun.slice()}
   common.uSkyK=skyConsts(L,eye);
   // 1. Shadow map from the key light
-  if(!shSkip){gl.bindFramebuffer(gl.FRAMEBUFFER,SHADOW.f);gl.viewport(0,0,SHADOW.size,SHADOW.size);
-  gl.enable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT);
-  drawScene({...common,uVP:lightVP,uShadow:{tex:SHADOW.dummy,unit:5},uShadowRaw:{tex:SHADOW.dummy,unit:8}},true)}
+  shadowFrame(common);
 
   // 2. Opaque scene into the HDR target
   const sc=RT.scene,t=Math.tan(fov/2),sh={tex:SHADOW.t,unit:5};
@@ -4484,16 +5091,16 @@ function frame(now){
   const skyU={...common,uCamR:view.x,uCamU:view.y,uCamF:[-view.z[0],-view.z[1],-view.z[2]],uProj:[t*asp,t]};
   const Q=QUALITY[P.q],sceneU={...common,uVP:VPj,uClip:0,uShadow:sh,uShadowRaw:{tex:SHADOW.t,unit:8}};
   const WR=waterRect(VP);
-  if(Q.refl&&RT.refl&&WR){
+  if(Q.refl&&RT.refl&&WR&&!reflSkip(VP,RT.refl)){
     // Mirror the garden in the water plane for true reflections, only over the part of the screen the pond can reach
     const rf=RT.refl;gl.bindFramebuffer(gl.FRAMEBUFFER,rf.f);gl.viewport(0,0,rf.w,rf.h);
     const sr=rectPx(WR,.04,.06,rf.w,rf.h);gl.enable(gl.SCISSOR_TEST);gl.scissor(sr[0],sr[1],sr[2],sr[3]);
     gl.enable(gl.DEPTH_TEST);gl.clear(gl.DEPTH_BUFFER_BIT);
     const ru={...sceneU,uVP:mul(VPj,[1,0,0,0,0,-1,0,0,0,0,1,0,0,0,0,1]),uClip:1,uShadowPass:0};
-    use(progs.ground,{...ru,uCell:meshes.cell});gl.bindVertexArray(meshes.ground.vao);gl.drawElements(gl.TRIANGLES,meshes.ground.count,gl.UNSIGNED_INT,0);
+    {const g=reflGround();use(progs.ground,{...ru,uCell:meshes.cell});gl.bindVertexArray(g.vao);gl.drawElements(gl.TRIANGLES,g.count,gl.UNSIGNED_INT,0)}
     {const b=cullBlobs(meshes.blobCull,'refl',ru.uVP,sr[0]/rf.w*2-1,sr[1]/rf.h*2-1,(sr[0]+sr[2])/rf.w*2-1,(sr[1]+sr[3])/rf.h*2-1);   // only what can show inside the pond's box
     if(b.n){use(progs.blob,ru);use(progs.blob,BLOBBAKE);gl.bindVertexArray(b.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.blobs.count,gl.UNSIGNED_INT,0,b.n)}}
-    if(!Q.reflLite)drawLeaves(ru);   // in the rippling mirror the crowns' own colour is enough on Medium
+    if(!Q.reflLite)reflLeaves(ru,meshes.blobCull.pl);   // in the rippling mirror the crowns' own colour is enough on Medium
     use(progs.lantern,{...ru,uXform:LANTERN});gl.bindVertexArray(meshes.lantern.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.lanternN);
     drawShishi(ru);
     // Wildlife over the water shows in it too: the fireflies' lights at night, and on High and up the dragonflies, butterflies and birds
@@ -4524,12 +5131,13 @@ function frame(now){
   // 3. Copy for refraction, then the water surface and things floating on it
   if(WR){const br=rectPx(WR,.045,.045,sc.w,sc.h),bx=br[0]+br[2],by=br[1]+br[3];
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER,sc.f);gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,RT.refr.f);
-    gl.blitFramebuffer(br[0],br[1],bx,by,br[0],br[1],bx,by,gl.COLOR_BUFFER_BIT,gl.NEAREST)}
+    gl.blitFramebuffer(br[0],br[1],bx,by,br[0],br[1],bx,by,gl.COLOR_BUFFER_BIT|(RT.refr.d?gl.DEPTH_BUFFER_BIT:0),gl.NEAREST)}
   gl.bindFramebuffer(gl.FRAMEBUFFER,sc.f);
   const res=QUALITY[P.q].sim;
   use(progs.water,{...sceneU,uRefr:{tex:RT.refr.t,unit:0},uSim:{tex:SIM.on?SIM.a.t:SIM.zero.t,unit:1},uSimBox:SIM_BOX,uFall:FALL.u,uRes:[sc.w,sc.h],
     uSimTexel:1/res,uSimK:2*res/256,uWind:P.w,
-    uRefl:{tex:(Q.refl&&RT.refl?RT.refl:RT.a1).t,unit:2},uReflOn:Q.refl&&RT.refl?1:0,uPads:wPads()});
+    uRefl:{tex:(Q.refl&&RT.refl?RT.refl:RT.a1).t,unit:2},uReflOn:Q.refl&&RT.refl?1:0,uPads:wPads(),
+    uRefrD:{tex:RT.refr.d||SIM.zero.t,unit:3},uDepthOn:RT.refr.d?1:0,uKoiW:wKoi(),uKoiN:WKOIN});
   gl.bindVertexArray(meshes.water.vao);gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_INT,0);
   use(progs.flat,{...sceneU,uShadowPass:0});gl.bindVertexArray(meshes.flat.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.flat.count,gl.UNSIGNED_INT,0,10+PETALS+FLOATERS+STRIDERS);
   gl.disable(gl.DEPTH_TEST);
