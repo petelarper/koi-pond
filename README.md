@@ -2,10 +2,14 @@
 
 A real-time 3D koi pond in a small Japanese garden, built with WebGL2 and custom GLSL shaders.
 
-![Koi pond at golden hour](docs/screenshot.png)
+![The rake, the gravel garden, the moon gate and the pond](docs/screenshot.jpg)
 
 ## What's in it
 
+- Rebuilt light, water, trees, moss, stones and pavilion for a big step up in realism ([before and after](docs/before-after.jpg))
+- You start behind a moon gate and walk into the garden
+- A hand-held rake that leaves lasting lines in the gravel, and flips over to smooth them
+- The bell, water, tea, bamboo and lanterns are worked by hand
 - Rippling water with refraction, caustics and reflections
 - Koi that swim up to be fed by hand and come to know you, and a shining golden koi
 - Things to do as you wander: tip the bamboo fountain, light the stone lantern, shake the cherry tree, float paper lanterns and a folded paper boat, skip stones, ring the temple bell, rake the gravel, startle a frog, watch a dragonfly land, or sit and watch a day go by
@@ -21,6 +25,7 @@ A real-time 3D koi pond in a small Japanese garden, built with WebGL2 and custom
 ## Controls
 
 - **Move:** WASD on desktop, the touch joystick on a phone
+- **Look:** on desktop, click once and the view follows the mouse, with no dragging
 - **Interact:** walk up to things in the garden and use them; a soft ring marks what's in reach
 
 ## Run it
