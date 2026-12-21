@@ -7,7 +7,7 @@ A real-time 3D koi pond in a small Japanese garden, built with WebGL2 and custom
 ## What's in it
 
 - Rippling water with refraction, caustics and reflections
-- Koi that swim up to be fed by hand and come to know you, and a rare golden koi
+- Koi that swim up to be fed by hand and come to know you, and a shining golden koi
 - Things to do as you wander: tip the bamboo fountain, light the stone lantern, shake the cherry tree, float paper lanterns, skip stones, ring the temple bell, rake the gravel, startle a frog, watch a dragonfly land, or sit and watch a day go by
 - Stepping stones across the pond, and a tea pavilion with a glass wind chime
 - A grey heron that drops in to fish, sparrows, birdsong, crickets and a trickling cascade
