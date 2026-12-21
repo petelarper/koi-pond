@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Koi pond</title>
-<meta name="claude:search" content="A calm, real-time 3D WebGL2 Japanese garden to wander in first person, drawn with custom GLSL shaders: a rippling koi pond with refraction, caustics and reflections, swimming koi, lily pads, a stone lantern, maple and cherry trees, raked gravel, soft shadows, bloom and filmic tone mapping. Walk with a touch joystick or WASD and use what you find: tip the bamboo fountain, light the stone lantern, shake the cherry tree, set paper lanterns afloat, feed the koi by hand and skip stones. Ring the temple bell, rake the gravel, startle a frog off its lily pad, watch a dragonfly land, or sit on a stone and watch a day go by while birdsong, crickets and the trickle of a cascade drift around you. Cross the pond on stepping stones, pour a cup of tea in the pavilion and ring its glass wind chime. A short journal of sixteen moments to discover, a quiet festival when it is full, and a photo mode. A relaxing garden game and graphics tech demo.">
+<meta name="claude:search" content="A calm, real-time 3D WebGL2 Japanese garden to wander in first person, drawn with custom GLSL shaders: a rippling koi pond with refraction, caustics and reflections, swimming koi, lily pads, a stone lantern, maple and cherry trees, raked gravel, soft shadows, bloom and filmic tone mapping. Walk with a touch joystick or WASD and use what you find: tip the bamboo fountain, light the stone lantern, shake the cherry tree, set paper lanterns afloat, feed the koi by hand and skip stones. Ring the temple bell, rake the gravel, startle a frog off its lily pad, watch a dragonfly land, or sit on a stone and watch a day go by while birdsong, crickets and the trickle of a cascade drift around you. Cross the pond on stepping stones, pour a cup of tea in the pavilion and ring its glass wind chime. A grey heron drops in to fish now and then. A short journal of seventeen moments to discover, each kept with a small photo of the view, a quiet festival when it is full, and a photo mode. A relaxing garden game and graphics tech demo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -160,21 +160,48 @@ body.photo #jnl,body.photo #panel,body.photo #cam,body.photo #toast,body.photo #
   body:has(#panel[open]) #jnl{visibility:hidden}
 }
 @media(max-height:600px){#jlist li{padding:3px 0;line-height:1.3}#jlist small{font-size:12.5px}}
-@media(max-width:600px) and (min-height:601px){#jlist li{padding:4px 0}}
-/* Short, wide screens (a laptop window, a phone on its side): the sixteen moments sit in two columns so none scroll away */
+@media(max-width:600px) and (min-height:601px){#jlist li{padding:3px 0}#jlist b{line-height:1.3}#jlist small{line-height:1.3}}
+/* A found moment with a photo: a tiny print in place of the tick; tapping the row opens it larger */
+#jlist li.pic{grid-template-columns:36px 1fr;cursor:pointer}
+#jlist li.pic img{grid-row:span 2;align-self:center;width:36px;height:36px;object-fit:cover;border-radius:6px;border:2px solid #efe8da;box-shadow:0 1px 4px rgba(0,0,0,.4);background:#2a2622}
+#jlist li.pic:hover img{border-color:#fff}
+@media(max-height:600px),(max-width:600px){#jlist li.pic{grid-template-columns:34px 1fr}#jlist li.pic img{width:34px;height:34px}}
+#lbox{position:fixed;inset:0;display:grid;place-items:center;padding:20px;background:rgba(6,7,8,.62);cursor:pointer;animation:lbIn .22s ease-out}
+#lbox figure{margin:0;padding:10px 10px 0;background:#f3eee3;border-radius:6px;box-shadow:0 16px 48px rgba(0,0,0,.55);transform:rotate(-1.2deg);max-width:100%}
+#lbox img{display:block;width:min(300px,calc(100vw - 60px),calc(100dvh - 150px));aspect-ratio:1;object-fit:cover;border-radius:2px;background:#2a2622}
+#lbox figcaption{padding:10px 4px 12px;text-align:center;color:#2a2520}
+#lbox figcaption b{display:block;font:600 20px/1.2 'Shippori Mincho',Georgia,serif}
+#lbox figcaption small{display:block;margin-top:3px;font-size:13px;color:#6d655a}
+#lbox p{position:absolute;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));margin:0;text-align:center;font-size:13px;color:var(--dim)}
+@keyframes lbIn{from{opacity:0}}
+body.photo #lbox{visibility:hidden}
+/* Short, wide screens (a laptop window, a phone on its side): the moments sit in two columns, three on wider ones, so none scroll away */
 @media(max-height:600px) and (min-width:700px){
   #jnl[open]{width:min(580px,calc(100vw - 120px))}
   #jlist{display:grid;grid-template-columns:1fr 1fr;column-gap:16px}
   #jlist li:nth-child(2){border-top:0}
 }
-#jnl[open]~#stick,#done:not([hidden])~#stick{visibility:hidden}
-@media(prefers-reduced-motion:reduce){#toast,#prompt,#stick{transition:none}#mark.on,#guide svg,#guide b,#jnl.nudge:not([open]){animation:none}}
+@media(max-height:600px) and (min-width:900px){
+  #jnl[open]{width:min(880px,calc(100vw - 80px))}
+  #jlist{grid-template-columns:1fr 1fr 1fr}
+  #jlist li:nth-child(3){border-top:0}
+  #jnl[open]~#panel,#jnl[open]~#cam{visibility:hidden}
+}
+#jnl[open]~#stick,#done:not([hidden])~#stick,#done:not([hidden])~#aim{visibility:hidden}
+/* The reward card stands alone: no toast or prompt behind it */
+body:has(#done:not([hidden])) #toast,body:has(#done:not([hidden])) #prompt,body:has(#done:not([hidden])) #mark{opacity:0!important}
+/* Very short screens (a phone on its side): the cards tighten up so they stay clear of the chips at the top */
+@media(max-height:430px){
+  .card{padding:14px 18px 12px}.card h1,.card h2{font-size:24px;margin-bottom:4px}.card p{margin-bottom:6px}
+  .card .lead{font-size:15px}.card .small,.card .keys{font-size:13px}.row{margin-top:4px}button.go{min-height:42px}
+}
+@media(prefers-reduced-motion:reduce){#toast,#prompt,#stick{transition:none}#mark.on,#guide svg,#guide b,#jnl.nudge:not([open]),#lbox{animation:none}#lbox figure{transform:none}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <details id="jnl">
-  <summary><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 3.5C6.5 2.4 4.4 2 2 2.2v10c2.4-.2 4.5.2 6 1.3 1.5-1.1 3.6-1.5 6-1.3v-10c-2.4-.2-4.5.2-6 1.3zM8 3.5v10"/></svg><span id="jcount">Moments 0/16</span></summary>
+  <summary><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 3.5C6.5 2.4 4.4 2 2 2.2v10c2.4-.2 4.5.2 6 1.3 1.5-1.1 3.6-1.5 6-1.3v-10c-2.4-.2-4.5.2-6 1.3zM8 3.5v10"/></svg><span id="jcount">Moments 0/17</span></summary>
   <ul id="jlist"></ul>
 </details>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -184,14 +211,14 @@ body.photo #jnl,body.photo #panel,body.photo #cam,body.photo #toast,body.photo #
 
 <div class="card" id="start">
   <h1>Koi pond</h1>
-  <p class="lead" id="slead">A quiet garden to wander. Find all sixteen moments.</p>
+  <p class="lead" id="slead">A quiet garden to wander. Find all seventeen moments.</p>
   <p class="keys" id="howto">Left thumb walks, drag to look around. Tap things to use them.</p>
   <p class="small" id="jline" hidden></p>
   <div class="row"><button class="go" id="play">Enter</button></div>
 </div>
 <div class="card" id="done" hidden>
   <h2>The garden is yours</h2>
-  <p class="lead" id="dlead">You found all sixteen moments. The garden lights its lanterns for you.</p>
+  <p class="lead" id="dlead">You found all seventeen moments. The garden lights its lanterns for you.</p>
   <p class="small">Stay as long as you like. The festival can be turned off in Settings.</p>
   <div class="row"><button class="go" id="keep">Keep wandering</button></div>
 </div>
@@ -229,6 +256,7 @@ body.photo #jnl,body.photo #panel,body.photo #cam,body.photo #toast,body.photo #
 <button id="cam" title="Photo mode (P)" aria-label="Photo mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M4 8h3l1.6-2.2h6.8L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.4"/></svg></button>
 <div id="photobar" hidden><button id="snap"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7.5 10.5 12 15l4.5-4.5M5 19h14"/></svg>Save photo</button><button id="unphoto">Done</button></div>
 <div id="flash"></div>
+<div id="lbox" hidden role="dialog" aria-modal="true" aria-labelledby="lbname"><figure><img id="lbimg" alt=""><figcaption><b id="lbname"></b><small id="lbhint"></small></figcaption></figure><p>Tap to close</p></div>
 <div id="err"></div>
 
 <script>
@@ -1994,13 +2022,24 @@ void main(){
   } else if(vMat > 4.5){
     if(vMat < 5.5){
       // (5) Weathered timber: brown going silver-grey where the weather gets at it, a fine grain along its length (T.x)
-      // across its faces (T.y); roof boards (T.z = 1) darker, with moss on their upper faces
+      // across its faces (T.y); roof boards (T.z = 1) darker, with moss on their upper faces. The bell frame's (T.z 3, its
+      // roof 4) is old dark wood: a deep brown that only greys a little, open grain in dark streaks, a few seasoning cracks
+      // along its length, darker and damp toward the ground
+      float fz = vT.z, old = step(2.5, fz); fz -= 3.*old;
       float gr = noise(vec2(vT.x*2.3, vT.y*48.))*.6 + noise(vec2(vT.x*9., vT.y*150.))*.4, wx = noise3(vP*3.1);
       vec3 alb = mix(vec3(.15,.095,.055), vec3(.25,.21,.17), smoothstep(.45, .9, wx*.7 + .25))*(.75 + .4*gr);
-      float roof = step(.5, vT.z)*step(vT.z, 1.5), moss = roof*smoothstep(.3, .8, n0.y)*smoothstep(.45, .7, noise3(vP*8.)*.7 + noise3(vP*23.)*.3);
+      if(old > .5){
+        float gs = noise(vec2(vT.x*1.3 + noise(vec2(vT.y*9., vT.x*.7))*.8, vT.y*62.))*.65 + noise(vec2(vT.x*5., vT.y*170.))*.35;
+        float cy = vT.y*7.5, ck = abs(fract(cy + (noise(vec2(vT.x*2.2, floor(cy)*3.1)) - .5)*.35) - .5);
+        float crack = smoothstep(.03, .006, ck)*smoothstep(.5, .72, noise(vec2(vT.x*2.6, floor(cy)*7.3)));
+        alb = mix(vec3(.112,.06,.028), vec3(.145,.1,.07), smoothstep(.5, .95, wx*.7 + .25))*(.62 + .6*gs);
+        alb *= (1. - .3*smoothstep(.5, .78, gs))*(1. - .65*crack)*(1. - .3*smoothstep(.55, .04, vL.y));
+        gr = gs;
+      }
+      float roof = step(.5, fz)*step(fz, 1.5), moss = roof*smoothstep(.3, .8, n0.y)*smoothstep(.45, .7, noise3(vP*8.)*.7 + noise3(vP*23.)*.3);
       alb = mix(alb*mix(1., .62, roof), vec3(.1,.15,.04), moss*.8);
-      alb = mix(alb, vec3(.22,.14,.075)*(.8 + .35*gr), step(1.5, vT.z))*(1. - .35*uRain);   // (2) the rake: a handle oiled by hands
-      col = shade(alb, mix(.8, .42, uRain), vao, n, vP, sh, .1);
+      alb = mix(alb, vec3(.22,.14,.075)*(.8 + .35*gr), step(1.5, fz))*(1. - .35*uRain);   // (2) the rake: a handle oiled by hands
+      col = shade(alb, mix(.8 - .1*old, .42, uRain), vao, n, vP, sh, .1);
     } else if(vMat < 6.5){
       // (6) The bronze bell: dark rubbed metal under a blotchy green patina that streaks down from the shoulder, two raised
       // rings round its waist and a row of studs below the shoulder. T: height below the hook, angle round, 1 inside
@@ -2278,7 +2317,7 @@ void main(){
   else if(pat < 2.5){ alb = mix(black, red, smoothstep(.53-ew,.53+ew,p1)*up); alb = mix(alb, white, smoothstep(.61-ew,.61+ew,p2)); }
   else if(pat < 3.5){ alb = vec3(1.,.70,.22); metal = .8; }
   else if(pat < 4.5){ alb = mix(vec3(.88,.40,.12), vec3(.34,.44,.55), up); }
-  else { alb = vec3(1.,.78,.3); metal = 1.; }
+  else { alb = vec3(.95,.56,.1); metal = 1.; }
   float scaleLine = 0., glint = 0., eye = 0., ray = 0., fa = 1.;
   if(vFin < .5){
     // The head is smooth skin with no scales, edged by the curved gill cover; the mouth is a darker cleft at the snout
@@ -2347,14 +2386,23 @@ void main(){
   float kf = .04 + .96*pow(1. - max(dot(n, v), 0.), 5.);
   // Mirrored surroundings: the sky above the water; below it mostly the bright window of the surface overhead
   vec3 rv = reflect(-v, n), env = air > .01 ? skyBase(rv) : uSkyK[6].rgb*smoothstep(-.3, .6, rv.y);
-  col += env*kf*mix(.35, .8, metal)*(1. + eye*1.5)*mix(.08, 1., air);
+  col += env*kf*mix(.35, .8, metal)*(1. + eye*1.5)*mix(.08, 1., air)*(pat > 4.5 ? alb*1.15 : vec3(1.));
   // Sun shining through a fin from behind lights the membrane between the rays, warm and strongest at the thin rim,
   // and glows hardest when you look toward the sun through it; the thin tail stalk lets a little through too
   float back = max(-dot(n, lw), 0.), fwd = pow(max(dot(-vw, lw), 0.), 4.);
   vec3 sss = alb*vec3(1., .78, .6)*(1. - .5*metal), glow = vec3(0.);
   if(kind > .5 && kind < 3.5) glow = sss*uLightCol*(back*.3 + fwd*.9)*sh*(.6 + .4*ray)*mix(.6, 1.25, fe);
   else if(vFin < .5) col += sss*uLightCol*fwd*.25*smoothstep(.7, .95, t)*sh;
-  if(pat > 4.5) col += alb*.2*(.6 + .4*sin(uTime*3. + vL.x*20.));
+  if(pat > 4.5 && vFin < .5){
+    // The golden koi has no light of its own, but its scales catch whatever light there is: a slow sheen slides down its
+    // flank, and on its back single scales flash gold in turn, brightest where they tip toward the sun or a lantern's glow
+    float ob = smoothstep(.17, .22, t)*(1. - smoothstep(.86, .95, t));
+    float tw = pow(.5 + .5*sin(uTime*(1.6 + 2.4*sh2) + sh2*71.), 24.)*step(.35, sh2)*(1. - smoothstep(.12, .45, sd));
+    vec3 lit = uLightCol*sh*max(dot(ng, lw), 0.)*(.3 + 2.*pow(nh, 8.)) + lanternLight(vP, n)*.6;
+    col += vec3(1.,.83,.48)*tw*up*ob*det*lit*2.5;
+    float sw = smoothstep(.72, 1., sin(t*8. - uTime*1.4 + vPat.y*6.));
+    col += alb*sw*ob*(L*.2 + amb*.15);
+  }
   col = underwater(col, vP);
   if(fa < .99){
     // What shows through a fin: the pond floor below it, lit from above and dimmed by the water in between
@@ -2578,8 +2626,11 @@ void main(){
 }`;
 
 // ---- Garden wildlife: one instanced mesh of 8 parts (a body tube, four wing/flat parts, three leg pairs), shaped per kind ----
-// kind (iB.w): 0 red darter, 1 blue skimmer, 2 crow, 3 water strider, 4 cabbage white, 5 swallowtail, 6 firefly
+// kind (iB.w): 0 red darter, 1 blue skimmer, 2 crow, 3 water strider, 4 cabbage white, 5 swallowtail, 6 firefly, 7 frog, 8 rush,
+// 9 grey heron, 10 tree sparrow (the crow's shape, small and brown, its wings folded along its back while perched: iC.z)
 // iA: position, heading. iB: seed, wingbeat amount (glow for fireflies), pitch, kind. iC: roll, wing phase, perched, scale.
+// The heron: iA at its feet; iB.x how its neck is held (0 drawn in, 1 upright, 2 cocked to stalk, 3 stabbed down at the water),
+// iB.y wingbeat in flight / stride while wading, iC.y wing or stride phase, iC.z 1 standing (wings folded, legs under it) to 0 flying
 const FLY_VS = HEAD + COMMON + `
 layout(location=0) in vec3 aG; layout(location=3) in vec4 iA; layout(location=4) in vec4 iB; layout(location=5) in vec4 iC;
 out vec3 vP, vN; out vec2 vT; flat out vec4 vI;
@@ -2617,11 +2668,69 @@ vec3 prof(float sp, float x){
   if(sp < 5.5){ float r = max(max(.0011*ell(x, -.0045, .0085), .0019*ell(x, .0015, .0045)), .0013*ell(x, .0063, .0017)); return vec3(r, r, 0.); }
   float r = .0017*ell(x, -.001, .0065); return vec3(r*.8, r, 0.);
 }
+// ---- Grey heron, in its own frame (x forward, y up from its feet, z to the side): a slim body held tilted up, a long neck
+// and head ending in a dagger bill on one tube along a curve, wings folded along the flanks or spread wide and bowed, long legs ----
+float hPk(float k, float a, float b, float c, float d){ return k < 1. ? mix(a, b, k) : k < 2. ? mix(b, c, k - 1.) : mix(c, d, k - 2.); }
+vec2 hPk2(float k, vec2 a, vec2 b, vec2 c, vec2 d){ return k < 1. ? mix(a, b, k) : k < 2. ? mix(b, c, k - 1.) : mix(c, d, k - 2.); }
+vec2 hRot(vec2 p, float a){ float c = cos(a), s = sin(a); return vec2(p.x*c - p.y*s, p.x*s + p.y*c); }
+void heronShape(float part, float u, float v, float side, out vec3 p, out vec3 n, out vec2 T){
+  float st = clamp(iC.z, 0., 1.), k = clamp(iB.x, 0., 3.)*st, act = iB.y, ph = iC.y;
+  // the body leans up while it stands, forward as it stalks and strikes, and lies level in flight
+  float pb = hPk(k, .3, .36, .1, -.38)*st;
+  vec2 C = vec2(-.03, .62);
+  if(part < .5){
+    float s = mix(-.28, .2, u), t = (s + .28)/.48, a = v*PI;
+    float rv = .084*sqrt(max(sin(PI*clamp(t, 0., 1.)), 0.))*(.5 + .5*smoothstep(0., .5, t)), rh = rv*.84;
+    vec2 q = hRot(vec2(s, cos(a)*rv), pb) + C;
+    p = vec3(q, sin(a)*rh); n = normalize(vec3(hRot(vec2(0., cos(a)*(rh + .01)), pb), sin(a)*(rv + .01))); T = vec2(s, cos(a));
+  } else if(part < 2.5){
+    float vt = .5 - .5*v;
+    // folded: a long panel over the flank, its dark flight feathers crossing over the tail
+    vec2 qf = hRot(vec2(mix(.12, -.35, u), .035 - .015*u - (vt - .5)*.1*(1. - .5*u)), pb) + C;
+    vec3 pf = vec3(qf, side*(.074*(1. - .45*u*u) + .009)), nf = vec3(hRot(vec2(0., .25), pb), side);
+    // spread: broad and rounded, bowed down at the hand; slow deep beats that sweep the hand back on the upstroke
+    float L = .82, uw = .45, hu = smoothstep(uw, 1., u);
+    float c = mix(.27, .21, hu)*sqrt(max(1. - pow(max(u - .8, 0.)/.2, 2.), 0.)), xle = .07 - .06*hu;
+    float fold = act*.32*max(cos(ph), 0.), ths = -.04 + act*.52*sin(ph), thw = act*.32*sin(ph - 1.) - .2*(1. - .5*act);
+    float zs = u*L, za = min(zs, uw*L), zh = max(zs - uw*L, 0.), aA = fold*.5, aH = fold*1.3;
+    vec3 pa = vec3(-sin(aA)*za, sin(ths)*cos(aA)*za, cos(ths)*cos(aA)*za);
+    vec3 pw = vec3(-sin(aA + aH)*zh, sin(ths + thw)*cos(aA + aH)*zh, cos(ths + thw)*cos(aA + aH)*zh);
+    float thc = zh > 0. ? ths + thw : ths;
+    vec3 ps = vec3(C.x + .07, C.y + .05, .05) + pa + pw + vec3(xle - vt*c, 0., 0.); ps.z *= side;
+    vec3 ns = vec3(0., cos(thc), -sin(thc)*side);
+    p = mix(ps, pf, st); n = normalize(mix(ns, normalize(nf), st)); T = vec2(u, vt);
+  } else {
+    // the neck from the shoulders to the head on a curve whose shape follows the pose, then the head and the bill along dh
+    vec2 N0 = C + hRot(vec2(.15, .05), pb);
+    vec2 c1 = N0 + hPk2(k, vec2(.07, .02), vec2(.08, .06), vec2(.1, .04), vec2(.15, -.05));
+    vec2 c2 = N0 + hPk2(k, vec2(-.04, .1), vec2(-.02, .22), vec2(.02, .18), vec2(.3, -.2));
+    vec2 hb = N0 + hPk2(k, vec2(.04, .14), vec2(.07, .32), vec2(.16, .2), vec2(.42, -.36));
+    vec2 dh = normalize(hPk2(k, vec2(1., -.05), vec2(1., -.08), vec2(1., -.45), vec2(.55, -.84)));
+    float i = u*15., a = v*PI, r, w = .85; vec2 P, D;
+    if(part > 3.5){
+      // two thin black plumes trailing from the back of the head
+      vec2 b = hb + dh*.02 + vec2(-dh.y, dh.x)*.02;
+      P = b - dh*.14*u + vec2(-dh.y, dh.x)*.012*u; D = -dh; r = .0035*(1. - .7*u); w = 1.;
+    } else if(i < 9.){
+      float t = i/9., s = 1. - t;
+      P = s*s*s*N0 + 3.*s*s*t*c1 + 3.*s*t*t*c2 + t*t*t*hb;
+      D = normalize(3.*s*s*(c1 - N0) + 6.*s*t*(c2 - c1) + 3.*t*t*(hb - c2) + 1e-5);
+      r = mix(.043, .021, smoothstep(0., .75, t));
+    } else if(i < 12.){
+      float h = (i - 9.)/3.; P = hb + dh*.075*h; D = dh; r = .015 + .012*sin(PI*min(h*1.25, 1.));
+    } else {
+      float b = (i - 12.)/3.; P = hb + dh*(.075 + .125*b); D = dh; r = .0135*pow(1. - b, .8) + .0004; w = .7;
+    }
+    vec2 N2 = vec2(-D.y, D.x);
+    p = vec3(P + N2*cos(a)*r, sin(a)*r*w); n = normalize(vec3(N2*cos(a)*w, sin(a))); T = vec2(part > 3.5 ? 2. : u, cos(a));
+  }
+}
 void main(){
-  float part = aG.z, u = aG.x, v = aG.y, sp = iB.w, act = iB.y, sc = iC.w, k = 1.;
+  float part = aG.z, u = aG.x, v = aG.y, kd = iB.w, sp = kd > 9.5 ? 2. : kd, act = iB.y, sc = iC.w, k = 1.;
   vec3 p = vec3(0.), n = vec3(0., 1., 0.); vec2 T = vec2(u, v);
   float side = mod(part, 2.) > .5 ? 1. : -1., hind = step(2.5, part);
-  if(part < .5 && sp > 7.5){
+  if(sp > 8.5 && part < 4.5) heronShape(part, u, v, side, p, n, T);
+  else if(part < .5 && sp > 7.5){
     // A rush stem standing out of the shallows (iB.y its length, iC.y how far the wind bends its tip), thinning to the tip
     float a = v*PI, r = mix(.0048, .0013, u);
     p = vec3(u*act, cos(a)*r + iC.y*u*u, sin(a)*r); n = vec3(-2.*iC.y*u/max(act, .1), cos(a), sin(a)); T = vec2(u, v);
@@ -2672,6 +2781,11 @@ void main(){
         p = vec3(0., .014, .02) + pa + pw + vec3(xle - vt*c, 0., 0.); p.z *= side;
         n = vec3(0., cos(thc), -sin(thc)*side);
         T = vec2(u, vt);
+        // A perched sparrow folds its wings back along its body, the tips over the tail
+        if(kd > 9.5 && iC.z > 0.){
+          vec3 pf = vec3(mix(.045, -.135, u), .022 - (vt - .5)*.03*(1. - .5*u) - .008*u, side*(.041 - .016*u));
+          p = mix(p, pf, iC.z); n = normalize(mix(n, vec3(0., .35, side), iC.z));
+        }
       } else if(part < 3.5){
         // Tail: a fan that spreads a little toward its end
         p = vec3(-.1 - u*.12, .004 - u*.006, (.022 + .028*u)*v); T = vec2(u, v);
@@ -2716,11 +2830,23 @@ void main(){
       if(i < .5){ P0 = vec3(.011,.009,.008); P1 = mix(vec3(.013,.004,.0145), vec3(.004,.006,.0145), ex); P2 = mix(vec3(.0165,.0012,.0155), vec3(-.004,.005,.015), ex); P3 = mix(vec3(.0225,.0004,.0175), vec3(-.012,.005,.015), ex); r0 = .0021; }
       else { P0 = vec3(-.018,.008,.0095); P1 = mix(vec3(.003,.005,.019), vec3(-.035,.006,.015), ex); P2 = mix(vec3(-.02,.003,.021), vec3(-.056,.004,.013), ex); P3 = mix(vec3(.008,.0007,.029), vec3(-.076,.003,.013), ex); r0 = .0043; }
     }
+    else if(sp > 8.5 && i < .5){
+      // Heron legs: thigh into the belly feathers, the long shank down to the backward joint, the tarsus to the foot, toes
+      // forward; wading, each leg lifts and swings forward in turn (iB.y stride, iC.y phase); flying, both trail straight out
+      float st = clamp(iC.z, 0., 1.), f = sd > 0. ? PI : 0., lf = act*max(sin(iC.y + f), 0.)*st, sw = act*cos(iC.y + f)*st;
+      P0 = mix(vec3(-.07, .6, .03), vec3(-.02, .57, .036), st);
+      P1 = mix(vec3(-.33, .61, .026), vec3(-.055 + sw*.04, .3 + lf*.06, .04), st);
+      P2 = mix(vec3(-.59, .62, .022), vec3(sw*.1, lf*.1, .045), st);
+      P3 = mix(vec3(-.67, .62, .02), vec3(sw*.1 + .085, lf*.1 - .004*(1. - lf), .05), st);
+      r0 = .0072;
+    } else if(kd > 9.5 && i < .5 && iC.z > .5){
+      P0 = vec3(.005, -.03, .013); P1 = vec3(.012, -.045, .015); P2 = vec3(.018, -.056, .016); P3 = vec3(.04, -.058, .016); r0 = .0045;
+    }
     if(r0 > 0.){
       vec3 q = t < 2./7. ? mix(P0, P1, t*3.5) : t < 5./7. ? mix(P1, P2, (t - 2./7.)*7./3.) : mix(P2, P3, (t - 5./7.)*3.5);
       vec3 d = normalize(t < 2./7. ? P1 - P0 : t < 5./7. ? P2 - P1 : P3 - P2);
       vec3 s1 = normalize(cross(d, vec3(0., 1., 0.)) + 1e-4), s2 = cross(d, s1);
-      float a = v*PI, r = sp > 6.5 ? r0*(1. - .6*t)*min(1., (1. - t)*10.) : r0*min(1., t*7.)*min(1., (1. - t)*7.)*(sp > 3.5 ? 1. + 1.5*smoothstep(.7, .9, t) : 1.);
+      float a = v*PI, r = sp > 8.5 ? r0*(t < 2./7. ? 1.8 - .8*smoothstep(.15, 2./7., t) : 1.)*min(1., (1. - t)*12. + .25) : sp > 6.5 ? r0*(1. - .6*t)*min(1., (1. - t)*10.) : r0*min(1., t*7.)*min(1., (1. - t)*7.)*(sp > 3.5 ? 1. + 1.5*smoothstep(.7, .9, t) : 1.);
       n = cos(a)*s1 + sin(a)*s2; p = q + n*r; p.z *= sd; n.z *= sd;
       T = vec2(t, -1.);
     }
@@ -2734,7 +2860,7 @@ void main(){
   p.xy = vec2(p.x*cp - p.y*spt, p.x*spt + p.y*cp); n.xy = vec2(n.x*cp - n.y*spt, n.x*spt + n.y*cp);
   float c = cos(iA.w), s = sin(iA.w);
   p.xz = vec2(p.x*c - p.z*s, p.x*s + p.z*c); n.xz = vec2(n.x*c - n.z*s, n.x*s + n.z*c);
-  vP = iA.xyz + p; vN = n; vT = T; vI = vec4(part, sp, act, sp > 6.5 ? iB.x : k);   // (a frog's seed in place of the firefly's k)
+  vP = iA.xyz + p; vN = n; vT = T; vI = vec4(part, kd, act, sp > 6.5 ? iB.x : k);   // (a frog's seed in place of the firefly's k)
   gl_Position = uVP*vec4(vP, 1);
 }`;
 const FLY_FS = HEAD + COMMON + `
@@ -2750,7 +2876,60 @@ void main(){
   float dz = ign(gl_FragCoord.xy + mod(uFrame, 32.)*5.588238), ndv = max(dot(n, v), 0.);
   vec3 alb = vec3(.04), em = vec3(0.); float spec = .3, gls = 40., wrap = .3, trans = 0., env = .6;
   vec3 film = vec3(0.);
-  if(sp > 7.5){
+  if(sp > 9.5){
+    // Tree sparrow: chestnut crown, white cheek with a black spot, a small black bib, a brown back streaked with black,
+    // buff-grey below; brown wings with dark centres to the feathers and a thin pale bar
+    if(uShadowPass > .5){ o = vec4(0); return; }
+    vec3 brn = vec3(.3,.19,.1), drk = vec3(.07,.05,.035);
+    spec = .08; gls = 10.; wrap = .35; env = .1;
+    if(limb) alb = vec3(.28,.2,.13);
+    else if(part < .5){
+      float x = vT.x, up = cos(vT.y*PI), sd = abs(sin(vT.y*PI));
+      alb = mix(vec3(.56,.51,.44), brn*(1. - .55*step(.55, fract(x*55. + sd*2.))*smoothstep(.2, .6, up)), smoothstep(-.25, .25, up));
+      if(x > .058){
+        alb = mix(mix(vec3(.74,.72,.67), vec3(.36,.16,.07), smoothstep(.25, .5, up)), drk, smoothstep(-.35, -.5, up)*step(.075, x));
+        alb = mix(alb, drk, (1. - smoothstep(.12, .2, length(vec2((x - .094)*14., up - .05))))*smoothstep(.6, .8, sd));
+      }
+      if(x > .116) alb = vec3(.08,.07,.06);
+      if(x < -.09) alb = brn*.6;
+    } else if(part < 2.5){
+      float uu = vT.x, vt = vT.y;
+      alb = mix(brn, drk, step(.55, fract(vt*3.5 + uu*2.))*.7);
+      alb = mix(alb, vec3(.7,.66,.58), (1. - smoothstep(.02, .05, abs(uu - .34)))*.8);
+    } else alb = brn*.55;
+  } else if(sp > 8.5){
+    // Grey heron: ash-grey back and wings with black flight feathers and a dark bend of the wing, pale grey-white below,
+    // a white head and neck with a black stripe back from the eye into the plumes, black dashes down the front of the neck,
+    // a yellow dagger of a bill and dull yellow-brown legs
+    if(uClip > .5 && vP.y < -.005) discard;
+    if(uShadowPass > .5){ o = vec4(0); return; }
+    vec3 grey = vec3(.15,.16,.18), pale = vec3(.5,.5,.49), blk = vec3(.025,.025,.03);
+    spec = .1; gls = 16.; wrap = .3; env = .15;
+    if(limb){ alb = vT.x < .25 ? grey*1.4 : vec3(.3,.24,.12); spec = .2; gls = 30.; }
+    else if(part < .5){
+      float x = vT.x, up = vT.y;
+      alb = mix(pale, grey, smoothstep(-.4, .2, up));
+      alb = mix(alb, blk, smoothstep(.3, .1, abs(up + .15))*smoothstep(-.02, .08, x)*.8);   // the black flank stripe
+    } else if(part < 2.5){
+      float uu = vT.x, vt = vT.y, dk = max(smoothstep(.55, .66, uu), smoothstep(.56, .68, vt)*smoothstep(.25, .4, uu));
+      alb = mix(grey*1.1, blk, dk);
+      alb = mix(alb, blk, (1. - smoothstep(.03, .09, uu))*(1. - smoothstep(.3, .5, vt))*.7);
+      alb *= 1. - .12*step(.5, fract(vt*5. + uu*.5))*(1. - dk);
+    } else if(vT.x > 1.5) alb = blk;
+    else {
+      float s = vT.x, up = vT.y;
+      if(s > .79){ alb = mix(vec3(.75,.55,.12), vec3(.45,.33,.1), smoothstep(.95, 1., s)); spec = .35; gls = 70.; }
+      else if(s > .59){
+        alb = vec3(.62,.62,.6);
+        alb = mix(alb, blk, smoothstep(.15, .3, up)*(1. - smoothstep(.78, .9, up))*smoothstep(.61, .67, s));
+        float e = length(vec2((s - .745)*60., (up + .05)*6.));
+        alb = mix(alb, mix(vec3(.85,.7,.12), vec3(.01), step(e, .45)), 1. - smoothstep(.75, 1., e));
+      } else {
+        alb = mix(vec3(.6,.6,.58), vec3(.36,.37,.39), smoothstep(-.2, .6, up));
+        alb = mix(alb, blk, step(.55, fract(s*30.))*smoothstep(-.7, -.92, up)*smoothstep(.1, .25, s)*.85);
+      }
+    }
+  } else if(sp > 7.5){
     // Rush stem: green, ribbed, browning toward its tip
     alb = mix(vec3(.08,.15,.035), vec3(.22,.17,.07), smoothstep(.72, .98, vT.x))*(.88 + .12*cos(vT.y*PI*10.));
     spec = .12; gls = 24.; wrap = .45; trans = .25; env = .15;
@@ -2964,11 +3143,13 @@ void main(){
     n.xz += dq/max(dl, 1e-3)*exp(-max(rg, 0.)*90.)*.35;
   }
   // Koi cruising just under the surface: the water heaves in a low smooth swell over the back, and a V of fine crests
-  // (the Kelvin angle, about 19 degrees each side) trails from the head and dies away behind it
-  vec2 wk = vec2(0.);
+  // (the Kelvin angle, about 19 degrees each side) trails from the head and dies away behind it. Entries with a negative
+  // strength are points of the golden koi's shimmer trail instead (x, z, 1/spread squared, -strength): see below
+  vec2 wk = vec2(0.); float gtr = 0.;
   for(int i = 0; i < 12; i++){
     if(float(i) >= uKoiN) break;
     vec4 K = uKoiW[i];
+    if(K.w < 0.){ vec2 dg = p - K.xy; gtr = max(gtr, -K.w*exp(-dot(dg, dg)*K.z)); continue; }
     vec2 dk = p - K.xy; if(dot(dk, dk) > 2.6) continue;
     vec2 fw = vec2(cos(K.z), sin(K.z)), sd = vec2(-fw.y, fw.x);
     float a = dot(dk, fw), c = dot(dk, sd), b = -a;
@@ -3096,6 +3277,16 @@ void main(){
       col += uLightCol*clamp(1. - (1. - al)*500., 0., 1.)*sin(fract(ph)*3.1416)*spot*(1. - smoothstep(.5, 1.2, pxc))
             *40.*fsun*sh*shore*smoothstep(.02, .2, uLightDir.y)*(1. - smoothstep(8., 14., wd));
     }
+  }
+  // Where the golden koi has just passed, the stirred water keeps a faint shimmer for a few seconds: fine gold-tinted
+  // sparkles that wink on and off in the sun (and only very faintly by moonlight), thinning out as the trail fades
+  if(gtr > .01){
+    vec2 gq2 = p*42. + vec2(t*.06, -t*.05), gi = floor(gq2), gf = fract(gq2) - .5;
+    float gh = hash(gi + 3.7), tw = pow(.5 + .5*sin(t*(2.2 + 3.*gh) + gh*50.), 5.)*step(.3, gh)*smoothstep(.0, .12, gtr*(.3 + .7*hash(gi + 4.9)))*(.35 + .65*hash(gi + 2.2));
+    float pxg = max(fwidth(gq2.x), fwidth(gq2.y)), rr = .2, rw = max(rr, pxg*.6);
+    float spot = smoothstep(rw, rw*.3, length(gf - (vec2(hash(gi + 1.3), hash(gi + 8.1)) - .5)*.6))*(rr*rr)/(rw*rw)*(1. - smoothstep(.5, 1.2, pxg));
+    vec3 gl = uLightCol*sh*smoothstep(.0, .15, uLightDir.y)*(.6 + 2.4*fsun)*mix(.25, 1., smoothstep(-.05, .1, uSunDir.y));
+    col += vec3(1.,.74,.3)*(gtr*tw*spot*gl*12. + gtr*gl*.035*shore);
   }
   vec3 fcol = vec3(.11,.10,.065)*(ambient(vec3(0,1,0)) + uLightCol*max(uLightDir.y, 0.)*sh*.8);
   // Tiny floating specks carried on the same slow drift
@@ -3806,7 +3997,45 @@ const fail=msg=>{const e=document.getElementById('err');e.style.display='grid';e
 // Compiling and linking are only sent off here: every question to the driver about a program (its status, its uniforms)
 // makes the page wait for that program, so they are asked the first time .u is read (progReady), or for all programs
 // together once all are sent (init). With KHR_parallel_shader_compile the driver builds them side by side meanwhile.
-const PAR=gl&&gl.getExtension('KHR_parallel_shader_compile'),PEND=[];
+let PAR=gl&&gl.getExtension('KHR_parallel_shader_compile');const PEND=[];
+
+// ---- Keeping the loop alive: a hidden page draws nothing, and a lost GPU context is rebuilt ----
+// iOS throws away a backgrounded page's WebGL context when memory runs short (and a desktop GPU reset does the same).
+// Lost: the loop stops (preventDefault asks the browser to hand a new context back). Restored: every GL object is made
+// again by re-running init() with the random stream and the lists it fills set back to how they were the first time,
+// so the garden comes back exactly as it was; the game itself (koi, journal, where you stand) never stopped existing.
+// Hidden: no frames at all, and the first frame back counts as no time passed (no jump in the koi or the clock).
+// The context is gone at once, but the 'lost' event comes a little later: frames in between stop on isContextLost too
+const LOOP={id:0,t:-1,lost:false,paused:false,base:null,away:0,
+  off(){if(!this.lost&&gl&&gl.isContextLost()===true)this.lost=true;return this.lost||this.paused},
+  kick(){if(this.off())return;window.cancelAnimationFrame?.(this.id);this.id=requestAnimationFrame(frame)},
+  // Back from a pause: the next frame's dt is zero, the frame-rate meter and the start-up quality check skip the gap
+  wake(){last=0;fpsFrames=0;fpsT=0;const n=performance.now();if(this.away){if(startT)startT+=n-this.away;this.away=0}DYN.t=n;this.kick()},
+  sleep(){if(!this.away)this.away=performance.now();window.cancelAnimationFrame?.(this.id);this.id=0}};
+function glLost(e){e.preventDefault();LOOP.lost=true;LOOP.sleep();
+  // No new context within a few seconds of being looked at: say so, rather than leave a frozen picture
+  clearTimeout(LOOP.wait);LOOP.wait=setTimeout(function chk(){if(!LOOP.lost)return;if(document.hidden){LOOP.wait=setTimeout(chk,3000);return}
+    fail('The browser reset the graphics and has not given them back yet. Reload the page to carry on: your journal is kept.')},6000)}
+function glRestored(){
+  clearTimeout(LOOP.wait);const er=document.getElementById('err');if(er)er.style.display='none';
+  PAR=gl.getExtension('KHR_parallel_shader_compile');PEND.length=0;PEND.off=false;INIT2=null;
+  // Forget every object of the old context (nothing to delete: they went with it)
+  meshes={};RT={};SHADOW={};SIM={};MAT.a=MAT.b=null;AO=null;BLOBBAKE=null;SKYLUT=null;SKYSUN=null;LUMT=null;
+  for(const k in FBOK)delete FBOK[k];texCacheReset();TAA.first=1;
+  // init() draws on the random stream and adds to these lists: it gets them as they were when it first ran, and the
+  // game's own (with anything added since) are put back afterwards
+  const b=LOOP.base,cur=seed,keep=[colliders,clumps,irises];
+  if(b){seed=b.seed;SHORE_ST.length=0;colliders=colliders.slice(0,b.col);clumps=clumps.slice(0,b.clumps);irises=irises.slice(0,b.iris)}
+  LOOP.lost=false;
+  let ok=false;try{ok=init()}catch(err){console.error(err);fail('The graphics could not be rebuilt after the browser reset them. Reload the page to carry on.')}
+  if(b){LOOP.rebuilt={seed:seed===b.seedAfter,n:[colliders.length,clumps.length,irises.length].join()===b.nAfter};seed=cur;[colliders,clumps,irises]=keep}
+  if(ok){if(document.hidden)LOOP.paused=true;else LOOP.wake()}
+}
+if(cv){cv.addEventListener('webglcontextlost',glLost,false);cv.addEventListener('webglcontextrestored',glRestored,false)}
+function pageHidden(){LOOP.paused=true;LOOP.sleep()}
+function pageShown(){if(!document.hidden&&LOOP.paused){LOOP.paused=false;LOOP.wake()}}
+document.addEventListener('visibilitychange',()=>document.hidden?pageHidden():pageShown());
+addEventListener('pagehide',pageHidden);addEventListener('pageshow',pageShown);
 function program(vs,fs,vary){
   const p=gl.createProgram(),sh=[];
   for(const[type,src]of[[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
@@ -4043,11 +4272,12 @@ function bellGeometry(){
   const mk=()=>({P:[],N:[],M:[],T:[]}),F=mk(),B=mk(),R=mk();
   const vtx=(g,p,n,m,t)=>{g.P.push(...p);g.N.push(...n);g.M.push(m);g.T.push(...t)};
   const add3=(a,b,k=1)=>[a[0]+b[0]*k,a[1]+b[1]*k,a[2]+b[2]*k];
-  // A box from its centre and three half-axis vectors; the grain runs along its longest axis
+  // A box from its centre and three half-axis vectors; the grain runs along its longest axis, T.y straight across it
   const box=(g,c,ax,ay,az,m,fl=0)=>{const H=[ax,ay,az],L=H.map(v=>Math.hypot(...v)),gd=norm(H[L.indexOf(Math.max(...L))]);
     for(let i=0;i<3;i++)for(const sg of[-1,1]){const n=norm(H[i]).map(v=>v*sg),u=H[(i+1)%3],w=H[(i+2)%3],f=add3(c,H[i],sg),un=norm(u),wn=norm(w);
       const q=[add3(add3(f,u,-1),w,-1),add3(add3(f,u,1),w,-1),add3(add3(f,u,1),w,1),add3(add3(f,u,-1),w,1)];
-      for(const k of[0,1,2,0,2,3]){const p=q[k];vtx(g,p,n,m,[dot(p,gd),dot(p,un)+dot(p,wn)*1.7+i*3.1,fl])}}};
+      const cr=cross(n,gd),cl=Math.hypot(...cr),ac=cl>.1?cr.map(v=>v/cl):un;
+      for(const k of[0,1,2,0,2,3]){const p=q[k];vtx(g,p,n,m,[dot(p,gd),dot(p,ac)+i*3.1+(sg>0?1.3:0),fl])}}};
   // A round rod from a to b
   const rod=(g,a,b,r,seg,m)=>{const d=norm(sub(b,a)),t1=norm(cross(d,Math.abs(d[1])<.9?[0,1,0]:[1,0,0])),t2=cross(d,t1),L=Math.hypot(...sub(b,a));
     for(let i=0;i<seg;i++){const a0=i/seg*6.2832,a1=(i+1)/seg*6.2832,u0=add3(t1.map(x=>x*Math.cos(a0)),t2,Math.sin(a0)),u1=add3(t1.map(x=>x*Math.cos(a1)),t2,Math.sin(a1));
@@ -4062,6 +4292,8 @@ function bellGeometry(){
       box(F,c,dx,nn.map(v=>v*th),[0,0,.66],5,1)}
     box(F,[0,2.13,0],[.035,0,0],[0,.025,0],[0,0,.68],5,1);
     for(const z of[-.42,.42])box(F,[0,2.02,z],[.03,0,0],[0,.08,0],[0,0,.03],5)}
+  // (the frame's timber is flagged 3, its roof boards 4: old dark wood, not the pavilion's)
+  for(let k=0;k<F.M.length;k++)if(F.M[k]===5)F.T[k*3+2]+=3;
   // The hook under the tie beam: a short iron shank and pin
   rod(B,[0,.0,0],[0,-.065,0],.013,6,6);rod(B,[0,-.01,-.035],[0,-.01,.035],.01,6,6);
   // The bell, turned from its profile (radius, height below the hook): crown, shoulder, waist, flared lip, then the inside
@@ -4417,6 +4649,7 @@ function buildLeaves(){
   L.forEach((l,i)=>{A.set(l.slice(0,4),i*4);B.set(l.slice(4,8),i*4);C.set(l.slice(8,12),i*4)});
   return{A,B,C,n:L.length};
 }
+const SHORE_ST=[];   // the shoreline stones (x, z, radius), so the heron stands clear of them in open water
 function buildBlobs(){
   const A=[],B=[],add=(x,y,z,k,sx,sy,sz)=>{A.push(x,y,z,k);B.push(sx,sy,sz,rand());
     if(y-groundH(x,z)<1.1&&Math.hypot(x,z)<13&&(k===4||sx>.36&&sy>.15))colliders.push([x,z,k===4?.28:sx*.8])};
@@ -4436,7 +4669,7 @@ function buildBlobs(){
       clumps.push([lx,y,lz,6,sx,sy,sz,.2,.35,undefined,undefined,c[5]]);if(j%4===0)rand()}};
   // Shoreline stones, skipping the spot beside the lantern
   for(let i=0;i<34;i++){const a=i/34*Math.PI*2+rand()*.1,r=shoreR(a)+(rand()-.4)*.25,x=Math.cos(a)*r,z=Math.sin(a)*r,s=.2+rand()*.28;
-    if(Math.abs(angDiff(a,2.35))<.12||Math.abs(angDiff(a,FALL.a))<.1)continue;add(x,groundH(x,z)-.04,z,0,s*(1+rand()*.5),s*(.55+rand()*.3),s*(1+rand()*.4))}
+    if(Math.abs(angDiff(a,2.35))<.12||Math.abs(angDiff(a,FALL.a))<.1)continue;add(x,groundH(x,z)-.04,z,0,s*(1+rand()*.5),s*(.55+rand()*.3),s*(1+rand()*.4));SHORE_ST.push([x,z,Math.max(B[B.length-4],B[B.length-2])])}
   // Stepping stones (tobi-ishi) from the back of the garden down to the water
   for(let i=0;i<8;i++){const z=-10+i*.68,x=.35+Math.sin(i*1.7)*.22;if(pondSD(x,z)<.35)break;
     const s=.24+rand()*.08;A.push(x,groundH(x,z)+.005,z,0);B.push(s*1.15,.085,s,20+rand())}
@@ -4548,7 +4781,10 @@ let SKYLUT=null,SKYSUN=null,TAA={on:false,first:1,n:0,prev:null},SHISHI=null,tra
 
 function makeKoi(pattern,w){
   let x,z;do{x=(rand()-.5)*6;z=(rand()-.5)*5}while(groundH(x,z)>-.5);
-  return{x,z,y:-.4,h:rand()*6.28,v:.15,w,sat:.2+rand()*.4,ph:rand()*10,pat:pattern,seed:rand(),depth:-.17-rand()*.2,wh:rand()*6.28,wT:0,wk:0,om:0,A:1,bend:0,gl:0,gt:0};
+  const k={x,z,y:-.4,h:rand()*6.28,v:.15,w,sat:.2+rand()*.4,ph:rand()*10,pat:pattern,seed:rand(),depth:-.17-rand()*.2,wh:rand()*6.28,wT:0,wk:0,om:0,A:1,bend:0,gl:0,gt:0};
+  // (the golden koi cruises just under the surface, where the sun finds it)
+  if(pattern===5)k.depth=-.085;
+  return k;
 }
 function resetGame(){
   G.koi=[0,1,2,0,3,4,1,2].map(p=>makeKoi(p,1.7+rand()*2.3));
@@ -4696,6 +4932,7 @@ function bakeBlobs(nv,n){
   BLOBBAKE={uBlobBake:{tex:t,unit:12},get uWindAmt(){return P.w}};   // passed to use() after the pass's own uniforms (and the wind for the crowns' sway)
 }
 function setQuality(q){
+  if(LOOP.off()&&LOOP.lost){if(QUALITY[q])P.q=q;syncUI();save();return}   // the rebuild after a lost context makes it at P.q
   for(const k of progsFor(q))progs?.[k];
   P.q=q;DYN.s=1;DYN.good=0;const Q=QUALITY[q];
   if(meshes.groundRes!==Q.res){const g=grid(Q.res,44);meshes.ground=mesh([[0,2,g.pos]],g.idx);meshes.groundRes=Q.res;meshes.cell=44/Q.res;bakeGround(g.pos.length/2);groundTiles();if(Q.refl)reflGround()}
@@ -4721,6 +4958,7 @@ function resize(force){
 }
 function init(){
   if(!gl){fail('This page needs WebGL2, which your browser has turned off or does not support.');return false}
+  const first=!LOOP.base;if(first)LOOP.base={seed,col:colliders.length,clumps:clumps.length,iris:irises.length};
   FMT={internal:gl.RGBA8,type:gl.UNSIGNED_BYTE,hdr:.25};
   if(gl.getExtension('EXT_color_buffer_float')){
     FMT={internal:gl.RGBA16F,type:gl.HALF_FLOAT,hdr:1};
@@ -4762,6 +5000,7 @@ function init(){
    const yF=groundH(BELL[0],BELL[1])-.02,yR=groundH(RAKE[0],RAKE[1])-.01;meshes.bellX=[BELL[0],yF,BELL[1],BELL[2]];meshes.rakeX=[RAKE[0],yR,RAKE[1],RAKE[2]]}
   {const pg=pavilionGeometry((x,z)=>{const p=PAV.W(x,0,z);return groundH(p[0],p[2])-PAV.y}),pm=g=>({m:mesh([[0,3,g.pos],[1,3,g.nor],[2,1,g.mat],[3,3,g.t]]),n:g.pos.length/3});
    meshes.pavF=pm(pg.F);meshes.pavK=pm(pg.K);meshes.chA=pm(pg.A);meshes.chB=pm(pg.B);meshes.steam=pm(pg.S)}
+  propVariants();   // (sent off now; INIT2 waits for them with the rest)
   {const fg=fallGeometry();meshes.fall=mesh([[0,3,fg.pos],[1,3,fg.nor],[2,2,fg.uv],[3,2,fg.k]],fg.idx)}
   const n=10+PETALS+BURST+FLOATERS+STRIDERS;
   meshes.flat=mesh([[0,3,dsc.pos],[3,4,new Float32Array(n*4),1,1],[4,4,new Float32Array(n*4),1,1]],dsc.idx);
@@ -4801,6 +5040,7 @@ function init(){
     const r8={internal:gl.RGBA8,type:gl.UNSIGNED_BYTE};LUMT={l16:target(16,16,false,r8),a:target(1,1,false,r8),b:target(1,1,false,r8),first:1};
     return true;
   };
+  if(first){LOOP.base.seedAfter=seed;LOOP.base.nAfter=[colliders.length,clumps.length,irises.length].join()}
   if(!PAR)return INIT2();
   return true;
 }
@@ -5264,6 +5504,10 @@ function fillDynamic(L){
   for(const r of irises)if(nf<28){put4(wA,nf,r.x+Math.sin(time*1.1+r.yaw)*.006,r.y,r.z,0);put4(wB,nf,.9,0,fract(r.yaw*.37),1);nf++}
   // Wildlife: dragonflies, butterflies and crows overhead by day, water striders on the calm shallows, fireflies at night
   const{yA,yB,yC}=DB;let nd=0;
+  // The visitors: the heron first (so the mirror on Medium can draw it alone), and the sparrows on the roofs
+  meshes.heronOn=0;
+  if(HERON.st){const H=HERON;put4(yA,nd,H.x,H.y,H.z,H.yaw);put4(yB,nd,H.nk,H.act,H.pitch,9);put4(yC,nd,H.roll,H.ph,H.fold,1);nd++;meshes.heronOn=1}
+  for(const b of SPAR.B)if(b.st!==3){put4(yA,nd,b.x,b.y,b.z,b.yaw);put4(yB,nd,b.s,b.amp,b.pitch,10);put4(yC,nd,0,b.ph,b.fold,.45);nd++}
   if(L.night<.4&&W.rain<.4)for(const f of flies){put4(yA,nd,f.x,f.y,f.z,f.yaw);put4(yB,nd,f.seed,f.amp,f.pitch,f.sp);put4(yC,nd,f.roll,f.amp>0?wrand()*6.283:0,f.land,f.sp?1.45:1.3);nd++}
   if(L.night<.35&&W.rain<.3)for(const b of butterflies){const gl=b.gl>0,still=b.land||gl;
     put4(yA,nd,b.x,b.y+(still?0:.012*Math.sin(b.ph+1.2)),b.z,b.hd);put4(yB,nd,b.s,1,b.land?.05:.25,b.sp);
@@ -5327,12 +5571,12 @@ function drawFall(c){
 function drawReeds(c){if(meshes.reedN){use(progs.fly,c);gl.bindVertexArray(meshes.reed.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.glowCount,gl.UNSIGNED_INT,0,meshes.reedN)}}
 // The bell, its frame and the rake (shadow map: pr is the depth-only copy)
 function drawBell(c,pr){
-  if(!meshes.bellF)return;const d=(k,x,pv)=>{use(pr,{...c,uXform:x,uPivot:pv});gl.bindVertexArray(meshes[k].m.vao);gl.drawArrays(gl.TRIANGLES,0,meshes[k].n)};
+  if(!meshes.bellF)return;const lit=pr===progs.prop,d=(k,x,pv)=>{use(lit?propProg(k,c.uClip):pr,{...c,uXform:x,uPivot:pv});gl.bindVertexArray(meshes[k].m.vao);gl.drawArrays(gl.TRIANGLES,0,meshes[k].n)};
   d('bellF',meshes.bellX,[0,0,0,0]);d('bellB',meshes.bellX,[0,BELL_HY,0,ACTS.bell.th]);d('rake',meshes.rakeX,[0,0,0,0]);
   // The tea pavilion, its kettle (lifted and tipped while it pours), the wind chime swinging on its hook, and the steam over
   // a fresh cup (not in the shadow map)
-  if(!meshes.pavF)return;const T=ACTS.tea,H=PAV.HOOK,ch=ACTS.chime,lit=pr===progs.prop;
-  const dp=(k,pv)=>{use(pr,lit?{...c,uXform:PAV.xf,uPivot:pv,uTea:T.u}:{...c,uXform:PAV.xf,uPivot:pv});gl.bindVertexArray(meshes[k].m.vao);gl.drawArrays(gl.TRIANGLES,0,meshes[k].n)};
+  if(!meshes.pavF)return;const T=ACTS.tea,H=PAV.HOOK,ch=ACTS.chime;
+  const dp=(k,pv)=>{use(lit&&(k==='pavF'||k==='pavK')?propProg(k,c.uClip):pr,lit?{...c,uXform:PAV.xf,uPivot:pv,uTea:T.u}:{...c,uXform:PAV.xf,uPivot:pv});gl.bindVertexArray(meshes[k].m.vao);gl.drawArrays(gl.TRIANGLES,0,meshes[k].n)};
   dp('pavF',[0,0,0,0]);dp('pavK',T.pv);dp('chA',[H[0],H[1],H[2],ch.a]);dp('chB',[H[0],H[1],H[2],ch.b]);
   if(lit&&T.u[0]>.003)dp('steam',[0,0,0,0]);
 }
@@ -5340,8 +5584,8 @@ function drawShishi(c){
   drawFall(c);drawBell(c,progs.prop);
   if(!SHISHI||!meshes.shS)return;
   const sv=[SHISHI.fill,0,SHISHI.pour==null?99:time-SHISHI.pour,0];
-  use(progs.prop,{...c,uXform:SHISHI.xf,uPivot:[0,0,0,0],uShishi:sv});gl.bindVertexArray(meshes.shS.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.shSN);
-  use(progs.prop,{...c,uXform:SHISHI.xf,uPivot:[-.1,.55,0,SHISHI.th]});gl.bindVertexArray(meshes.shR.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.shRN);
+  use(propProg('shS',c.uClip),{...c,uXform:SHISHI.xf,uPivot:[0,0,0,0],uShishi:sv});gl.bindVertexArray(meshes.shS.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.shSN);
+  use(propProg('shR',c.uClip),{...c,uXform:SHISHI.xf,uPivot:[-.1,.55,0,SHISHI.th]});gl.bindVertexArray(meshes.shR.vao);gl.drawArrays(gl.TRIANGLES,0,meshes.shRN);
 }
 // Instance culling for the boulders, shrubs, trees and bark: the camera and the pond's mirror each see only part of the
 // garden, so those passes draw just the instances whose bounding sphere reaches their view, packed each frame into
@@ -5577,6 +5821,41 @@ function noDiscard(key,send){
 const CLIP_CUT='if(uClip > .5 && vP.y < -.01) discard;';
 const ND_CUTS={blobSolid:[BLOB_VS,BLOB_FS,[CLIP_CUT,'if(cut > 0. && mix(min(lh*1.3, edge*9.), 1. - cr*1.1 + spr*.25, far) < cut*mix(.75, .9, far)) discard;']],
   groundM:[GROUND_VS,GROUND_FS,[CLIP_CUT]],lanternM:[LANTERN_VS,LANTERN_FS,[CLIP_CUT]]};
+// Copies of the props' shader for each group of props, with the branches for the materials that group never uses turned off,
+// so a prop's pixels don't carry the code of all the others; and for the camera's pass also without the discards that can then
+// never fire there (the clip, the steam's and the glass's), so its depth test can run first. Made once the meshes exist, from
+// the materials in their buffers (send: only send them off); a copy that doesn't build, or a source that doesn't match
+// exactly as expected, leaves that group on progs.prop. The chime and the steam stay on progs.prop.
+const PROP_GRP={sh:['shS','shR'],pv:['bellF','bellB','rake','pavF','pavK']};
+// Which branch of PROP_FS a material takes (the same tests in the same order)
+const propBranch=v=>v>13.5?'steam':v>1.5&&v<2.5?'water':v>4.5?(v<5.5?'m5':v<6.5?'m6':v<7.5?'m7':v<8.5?'m8':v<9.5?'m9':v<10.5?'m10':v<11.5?'m11':v<12.5?'m12':'m13'):v>3.5?'m4':v>2.5?'m3':v>.5?'m1':'m0';
+const PROP_BR=[['steam','if(vMat > 13.5){'],['water','if(vMat > 1.5 && vMat < 2.5){'],['grp','} else if(vMat > 4.5){'],['m5','if(vMat < 5.5){'],
+  ['m6','} else if(vMat < 6.5){'],['m7','} else if(vMat < 7.5){'],['m8','} else if(vMat < 8.5){'],['m9','} else if(vMat < 9.5){'],['m10','} else if(vMat < 10.5){'],
+  ['m11','} else if(vMat < 11.5){'],['m12','} else if(vMat < 12.5){'],['m13','} else {\n      // (13)'],['m4','} else if(vMat > 3.5){'],['m3','} else if(vMat > 2.5){'],
+  ['m1','} else if(vMat > .5){'],['m0','} else {\n    vec4 A, B; triplanar(']];
+const PROP_ND=[['steam','if(uFrame < .5) discard;'],['steam','if(hash(gl_FragCoord.xy*.731 + fract(uFrame*.6180339)*91.7) > dens) discard;'],
+  ['m11','if(paint < .5 && uFrame > .5 && hash(gl_FragCoord.xy*.913 + fract(uFrame*.6180339)*57.3) > .3 + .7*fr) discard;'],['',CLIP_CUT]];
+function propVariants(){
+  if(meshes.propV)return meshes.propV;const V=meshes.propV={};
+  try{for(const g in PROP_GRP){const u=new Set();
+      for(const k of PROP_GRP[g]){const m=meshes[k];if(!m)throw 0;gl.bindBuffer(gl.ARRAY_BUFFER,(m.m||m).buf[2]);
+        const a=new Float32Array(gl.getBufferParameter(gl.ARRAY_BUFFER,gl.BUFFER_SIZE)/4);gl.getBufferSubData(gl.ARRAY_BUFFER,0,a);for(const v of a)u.add(propBranch(v))}
+      gl.bindBuffer(gl.ARRAY_BUFFER,null);
+      let t=PROP_FS;for(const[b,c]of PROP_BR){const on=b==='grp'?[...u].some(x=>/^m([5-9]|1[0-3])$/.test(x)):u.has(b);
+        if(!on&&t.split(c).length===2)t=t.replace(c,c.replace(/if\(vMat[^)]*\)\{|else \{/,m=>m[0]==='e'?'else if(false){':'if(false){'))}
+      let nd=t;for(const[b,c]of PROP_ND)if(!u.has(b)&&nd.split(c).length===2)nd=nd.replace(c,'');
+      const mk=f=>{const pr=program(PROP_VS,f);pr.nd=true;return pr};
+      V[g]={c:mk(t),nd:nd.includes('discard')?null:mk(nd)}}}
+  catch(e){gl.bindBuffer(gl.ARRAY_BUFFER,null)}
+  return V;
+}
+// The program for prop mesh k: the camera's copy (clip 0) or the mirror's (clip 1), checked the first time it is used
+function propProg(k,clip){
+  const V=meshes.propV,g=V&&V[k==='shS'||k==='shR'?'sh':'pv'];if(!g)return progs.prop;
+  const w=clip||!g.nd?'c':'nd',pr=g[w];if(!pr)return progs.prop;
+  if(!pr.ok)try{pr.u}catch(e){g[w]=null;return propProg(k,clip)}
+  return pr;
+}
 // The ground for the camera in 8x8 tiles, each with its box (heights read back once from the bake), so only the tiles that
 // reach the view (planes pl) are drawn, in runs of neighbours. Falls back to the whole grid.
 function drawGroundTiles(pl){
@@ -5687,14 +5966,23 @@ const WPADS=new Float32Array(40);
 // Koi near the surface for the water's swell and wake: head position, heading, and how strongly it shows (0 when deep)
 // Only the koi near enough the top to show are packed in, so the shader's loop stops after them (usually none or a few)
 const WKOI=new Float32Array(48);let WKOIN=0;
+// The golden koi's shimmer trail: where its tail has been (x, z, time), a point each time it has moved on 6 cm, kept 3 s
+const GTR=new Float32Array(36);let GTRi=0,GTRn=0;
 function wKoi(){WKOI.fill(0);let j=0;
   for(const f of G.koi){if(j>=12)break;const near=Math.min(1,Math.max(0,(f.y+.3)/.22)),s=near*near*(.3+.7*Math.min(1,f.v/.35));if(s<.01)continue;
     const L=.45*Math.cbrt(f.w);WKOI[j*4]=f.x+Math.cos(f.h)*L*.5;WKOI[j*4+1]=f.z+Math.sin(f.h)*L*.5;WKOI[j*4+2]=f.h;WKOI[j*4+3]=s;j++}
+  let g=null;for(const f of G.koi)if(f.pat===5){g=f;break}
+  if(g){const L=.45*Math.cbrt(g.w),x=g.x-Math.cos(g.h)*L*.3,z=g.z-Math.sin(g.h)*L*.3,k=((GTRi+11)%12)*3;
+    if(time-GTR[k+2]>3||time<GTR[k+2]||Math.hypot(x-GTR[k],z-GTR[k+1])>.06){GTR[GTRi*3]=x;GTR[GTRi*3+1]=z;GTR[GTRi*3+2]=time;GTRi=(GTRi+1)%12}
+    GTRn=Math.min(1,Math.max(0,(g.y+.3)/.22))}
+  for(let i=1;i<=12&&j<12;i++){const k=((GTRi-i+12)%12)*3,a=(time-GTR[k+2])/3;if(!(a>=0&&a<1)||!GTR[k+2])continue;const r=.06+.15*a;
+    WKOI[j*4]=GTR[k];WKOI[j*4+1]=GTR[k+1];WKOI[j*4+2]=1/(r*r);WKOI[j*4+3]=-(1-a)*(1-a)*GTRn;j++}
   WKOIN=j;return WKOI}
 function wPads(){WPADS.fill(0);for(let i=0;i<Math.min(10,lilies.length);i++){const l=lilies[i];WPADS[i*4]=l.x;WPADS[i*4+1]=l.z;WPADS[i*4+2]=.98*l.s;WPADS[i*4+3]=1}
   for(let i=lilies.length;i<10;i++){WPADS[i*4]=1e3;WPADS[i*4+1]=1e3}return WPADS}
 function frame(now){
-  requestAnimationFrame(frame);
+  // One loop only (two callbacks in the same display frame share its time stamp), none while hidden or without a GPU
+  if(LOOP.off()||now===LOOP.t)return;LOOP.t=now;LOOP.id=requestAnimationFrame(frame);
   if(INIT2&&!INIT2())return;
   const dt=Math.min(.1,(now-(last||now))/1000);last=now;time+=dt;idle+=dt;
   resize(false);measure(dt,now);texCacheReset();
@@ -5745,6 +6033,7 @@ function frame(now){
     drawShishi(ru);
     // Wildlife over the water shows in it too: the fireflies' lights at night, and on High and up the dragonflies, butterflies and birds
     if(!Q.reflLite){if(meshes.flyNS){use(progs.fly,ru);gl.bindVertexArray(meshes.fly.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.fly.count,gl.UNSIGNED_INT,0,meshes.flyNS)}drawReeds(ru)}
+    else if(meshes.heronOn){use(progs.fly,ru);gl.bindVertexArray(meshes.fly.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.fly.count,gl.UNSIGNED_INT,0,1)}   // (the heron, standing in it)
     if(meshes.glowN){use(progs.fly,ru);gl.bindVertexArray(meshes.glow.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.glowCount,gl.UNSIGNED_INT,0,meshes.glowN)}
     drawSky({...skyU,uMirror:-1},rf);
     gl.disable(gl.DEPTH_TEST);gl.disable(gl.SCISSOR_TEST);
@@ -5854,9 +6143,23 @@ function audioWake(){
       // The cascade: a bright hiss over a low rumble, panned toward where it is
       if(c.createStereoPanner){A.fallPan=c.createStereoPanner();A.fallPan.connect(A.out)}
       A.fall=loop(c,noiseBuf(c,false),'bandpass',1800,.5,A.fallPan);A.fallLo=loop(c,noiseBuf(c,true),'lowpass',360,.8,A.fallPan)}
-    if(A.c.state==='suspended')A.c.resume();
+    if(A.c.state!=='running'&&A.c.state!=='closed')audioResume();
   }catch(e){A.c=null}
 }
+// iOS: a context made outside a tap starts suspended, and one that was running is 'interrupted' or suspended by a call, the
+// lock screen or a trip to another app. It may only start again inside a tap's touchend or click, so every tap tries,
+// together with a one-sample silent buffer (what older iOS needs to unlock output at all). Going hidden suspends it (rAF
+// stops, so nothing would turn the gain down), and coming back resumes it if it was playing; if the browser won't allow
+// that yet, the next tap does.
+function audioResume(){const c=A.c;if(!c||c.state==='closed')return;
+  try{const p=c.resume?.();p?.catch?.(()=>{});
+    const s=c.createBufferSource();s.buffer=c.createBuffer(1,1,c.sampleRate||22050);s.connect(c.destination);s.start?.(0)}catch(e){}}
+function audioGesture(){if(A.c&&A.c.state!=='running'&&!document.hidden)audioResume()}
+for(const t of['touchend','click','keydown'])addEventListener(t,audioGesture,{capture:true,passive:true});
+function audioAway(){if(A.c&&A.c.state==='running'&&A.c.suspend){A.back=true;A.c.suspend().catch?.(()=>{})}}
+function audioBack(){if(document.hidden||!A.c)return;if(A.back||A.c.state==='interrupted'){A.back=false;audioResume()}}
+document.addEventListener('visibilitychange',()=>document.hidden?audioAway():audioBack());
+addEventListener('pagehide',audioAway);addEventListener('pageshow',audioBack);
 function audioTick(dt){
   if(!A.c)return;const t=A.c.currentTime,on=P.s&&!document.hidden?1:0;
   A.out.gain.setTargetAtTime(on*.9,t,.3);
@@ -6042,10 +6345,191 @@ function actDragonfly(){
   sfxNoise('bandpass',190,1.2,.5,.025,[f.x,f.y,f.z],0,6);
   return{msg:'The dragonfly lifts off and circles you once',moment:'dragonfly'};
 }
+// ---- Visitors: a grey heron that comes to fish the shallows now and then by day, and tree sparrows on the lantern and the
+// pavilion roofs. Both keep their own random stream, so neither shifts the game's or the other wildlife's ----
+let hseed=48271;const hrand=()=>{hseed=(hseed*16807)%2147483647;return(hseed-1)/2147483646};
+const visDay=()=>ACTS.sy>.12&&W.rain<.3;
+// It comes back 5-8 minutes after it last came (at least a minute and a half after it left).
+// st: 0 away, 1 gliding in, 2 standing in the shallows, 3 watched (stalk, freeze, strike), 4 flying off.
+// x,y,z its feet; nk how it holds its neck (see FLY_VS), act wingbeat or stride, ph their phase, fold 1 standing / 0 flying
+const HERON={st:0,t:0,wait:120+hrand()*100,cand:null,L:null,x:0,y:-50,z:0,yaw:0,nk:0,nkT:1,act:0,ph:0,fold:0,pitch:0,roll:0,
+  stay:0,since:0,gap:0,walk:null,wt:0,scT:0,strikeT:0,v:0,vy:0,goYaw:0,d:0,dir:[1,0],side:1,flap:0,flapOn:false,watched:false};
+function heronSetup(){
+  if(HERON.cand)return;
+  // Places it may stand: the shallows a few tens of centimetres in from the bank, clear of the stepping stones, the falls,
+  // the things to use on the bank, the lily pads and the rushes
+  const sh=SHISHI.W(0,.35,0),keep=[[sh[0],sh[2],1.6],[LANTERN[0],LANTERN[2],1.5],[ACTS.paper.x,ACTS.paper.z,1.5],[SEAT[0],SEAT[1],1.3],[FALL.imp[0],FALL.imp[2],2.2],[BELL[0],BELL[1],1.3]];
+  HERON.cand=[];
+  for(let a=0;a<6.283;a+=.05)for(const d of[.3,.42,.55,.7,.85]){const r=shoreR(a)-d,x=Math.cos(a)*r,z=Math.sin(a)*r,g=groundH(x,z);
+    if(g>-.09||g<-.26||stepAt(x,z,.5))continue;
+    if(keep.some(k=>Math.hypot(x-k[0],z-k[1])<k[2])||lilies.some(l=>Math.hypot(x-l.x,z-l.z)<l.s+.25)||SHORE_ST.some(t=>Math.hypot(x-t[0],z-t[1])<t[2]*.85+.12)||colliders.some(c=>Math.hypot(x-c[0],z-c[1])<c[2]+.15)||REEDS.some(s=>Math.hypot(x-s.x,z-s.z)<.35))continue;
+    HERON.cand.push({x,z,g,a})}
+}
+const heronOK=(x,z)=>{const g=groundH(x,z);return g<=-.09&&g>=-.26&&!stepAt(x,z,.45)&&!lilies.some(l=>Math.hypot(x-l.x,z-l.z)<l.s+.2)};
+// Its local point (forward, up) in the world
+const heronAt=(f,u)=>[HERON.x+Math.cos(HERON.yaw)*f,HERON.y+u,HERON.z+Math.sin(HERON.yaw)*f];
+function heronCall(){
+  // a harsh, far-carrying "fraank"
+  if(!A.c||!P.s)return;const c=A.c,t=c.currentTime+.02,vol=.07/(1+Math.hypot(HERON.x-player.x,HERON.z-player.z)*.12);
+  const o=c.createOscillator(),fl=c.createBiquadFilter(),g=c.createGain();o.type='sawtooth';o.frequency.setValueAtTime(330,t);o.frequency.exponentialRampToValueAtTime(205,t+.32);
+  fl.type='bandpass';fl.frequency.value=900;fl.Q.value=1.3;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.03);g.gain.setValueAtTime(vol*.8,t+.2);g.gain.linearRampToValueAtTime(0,t+.36);
+  o.connect(fl).connect(g).connect(A.out);o.start(t);o.stop(t+.4);
+}
+function heronArrive(){
+  const H=HERON;heronSetup();let best=null,bs=-1;
+  // somewhere well away from you
+  // (from the east bank or the flat stone nothing is 8 m off: then the farthest shallows that is still out of scaring range)
+  for(const lim of[8,5.5]){for(const c of H.cand){const d=Math.hypot(c.x-player.x,c.z-player.z);if(d<lim)continue;const s=Math.min(d,15)+hrand()*5;if(s>bs){bs=s;best=c}}if(best)break}
+  if(!best)return false;
+  // it comes in low over the open water toward the bank it lands by, on a line that keeps its last stretch clear of you
+  const l=Math.hypot(best.x,best.z)||1,a0=Math.atan2(-best.z,-best.x);H.L=best;H.side=hrand()<.5?-1:1;
+  for(const o of[0,.35,-.35,.7,-.7,1.05,-1.05,1.4,-1.4]){H.dir=[Math.cos(a0+o),Math.sin(a0+o)];let ok=true;
+    for(let d=1;d<=16&&ok;d+=1){H.d=d;heronPath();if(Math.hypot(H.x-player.x,H.z-player.z)<6.5)ok=false}if(ok)break}
+  H.d=55;
+  H.st=1;H.t=0;H.since=0;H.gap=300+hrand()*180;H.fold=0;H.nk=0;H.nkT=0;H.act=.2;H.pitch=0;H.roll=0;H.flap=1;H.flapOn=true;heronPath();H.yaw=Math.atan2(-H.dir[1],-H.dir[0]);
+  return true;
+}
+// Where it is on the way in, d metres out from where it lands: a long gentle curve, high at first, low over the water at the end
+function heronPath(){
+  const H=HERON,L=H.L,d=H.d,q=d/55,off=H.side*7*q*q;
+  H.x=L.x+H.dir[0]*d-H.dir[1]*off;H.z=L.z+H.dir[1]*d+H.dir[0]*off;H.y=L.g+19*Math.pow(q,1.25);
+}
+function heronLeave(scared){
+  const H=HERON;if(H.st===0||H.st===4)return;
+  // (already on the wing, it just turns away and climbs)
+  if(H.st===1){H.t=.5;H.v=4}else{H.t=0;H.v=0}
+  H.st=4;H.vy=0;H.nkT=0;H.walk=null;
+  // away from you if you came close, else out over the garden away from the pond
+  H.goYaw=scared||Math.hypot(H.x-player.x,H.z-player.z)<9?Math.atan2(H.z-player.z,H.x-player.x):Math.atan2(H.z,H.x)+(hrand()-.5)*.8;
+  if(H.y<0){addDrop(H.x,H.z,.06,.18);spawnSplash(H.x,H.z,6,.6)}
+  if(scared)heronCall();
+}
+function updateHeron(dt){
+  const H=HERON,day=visDay(),pd=Math.hypot(H.x-player.x,H.z-player.z),turn=(to,r)=>{H.yaw+=clamp(angDiff(to,H.yaw),-r*dt,r*dt)};
+  H.t+=dt;H.since+=dt;H.nk+=(H.nkT-H.nk)*Math.min(1,dt*(H.st===3&&H.t>4.6&&H.t<4.9?18:2.2));
+  if(H.st===0){
+    H.y=-50;if(G.state==='play')H.wait-=dt;
+    if(H.wait<=0){if(day&&!ACTS.fest.on&&heronArrive())return;H.wait=20}
+    return}
+  if(H.st===1){
+    // the glide in: long glides on bowed wings with a few slow beats, then braking beats and the legs swing down
+    const v=1.3+6.2*smooth(0,16,H.d),px=H.x,pz=H.z;H.d=Math.max(0,H.d-v*dt);heronPath();
+    if(Math.hypot(H.x-px,H.z-pz)>1e-4)H.yaw=Math.atan2(H.z-pz,H.x-px);
+    H.flap-=dt;if(H.flap<=0){H.flapOn=!H.flapOn;H.flap=H.flapOn?1.2+hrand():2.5+hrand()*2.5}
+    const want=H.d<6?1:H.flapOn?.9:.12;H.act+=(want-H.act)*Math.min(1,dt*3);H.ph+=dt*6.283*(H.d<6?2.6:2.2)*(.35+.65*H.act);
+    H.fold=1-smooth(0,2.4,H.d);H.pitch=.22*(1-smooth(0,5,H.d));H.roll=-H.side*.25*smooth(30,10,H.d)*smooth(4,10,H.d);
+    if(H.d<14&&pd<4.5){heronLeave(true);return}
+    if(H.d<=0){H.st=2;H.t=0;H.y=H.L.g;H.fold=1;H.act=0;H.pitch=0;H.roll=0;H.nkT=1;H.stay=100+hrand()*70;H.wt=4+hrand()*6;H.scT=0;H.strikeT=35+hrand()*30;
+      H.yaw=Math.atan2(-H.z,-H.x)+(hrand()-.5)*1.4;addDrop(H.x,H.z,.07,.2);ACTS.koiScare??={x:H.x,z:H.z}}
+    return}
+  if(H.st===2||H.st===3){
+    H.fold=1;H.pitch*=Math.exp(-dt*4);H.roll=0;
+    // the koi keep to deep water while it stands there
+    H.scT-=dt;if(H.scT<=0){H.scT=1.5;ACTS.koiScare??={x:H.x,z:H.z}}
+    if(pd<4){heronLeave(true);return}
+    let tgt=null,stride=0,spd=.14,frq=.75;
+    if(H.st===2){
+      H.stay-=dt;if(H.stay<=0||!day){heronLeave(false);return}
+      // now and then a few slow strides along the shallows, or the neck drawn in for a while; rarely a stab of its own
+      H.wt-=dt;if(H.wt<=0&&!H.walk){H.wt=6+hrand()*9;const r=hrand();
+        if(r<.55){for(let k=0;k<8;k++){const a=H.yaw+(hrand()-.5)*2.4,d=.35+hrand()*.5,x=H.x+Math.cos(a)*d,z=H.z+Math.sin(a)*d;
+          if(heronOK(x,z)&&Math.hypot(x-player.x,z-player.z)>5){H.walk=[x,z];break}}}
+        else H.nkT=r<.8?.35:1}
+      H.strikeT-=dt;if(H.strikeT<=0&&!H.walk){H.strikeT=0;H.st=3;H.t=3.2;H.walk=null;H.watched=false}
+      tgt=H.walk;stride=1}
+    if(H.st===3){
+      // watched: a slow stalk, a long freeze with the neck cocked, then the stab, the swallow, and off it goes
+      const t=H.t;
+      if(t<3.2){H.nkT=2;tgt=H.walk;stride=.8;spd=.12;frq=.45}
+      else if(t<4.6){H.nkT=2;H.walk=null}
+      else if(t<5.4){H.nkT=3;if(H.strikeT>=0){H.strikeT=-1;const b=heronAt(.62,0);addDrop(b[0],b[2],.06,.3);spawnSplash(b[0],b[2],8,.75);plop(380,900,.1,.12)}}
+      else if(t<7.6)H.nkT=1;
+      else{H.strikeT=45+hrand()*40;if(H.watched){heronLeave(false);return}H.st=2;H.t=0;H.wt=3+hrand()*4}}
+    if(tgt){const dx=tgt[0]-H.x,dz=tgt[1]-H.z,d=Math.hypot(dx,dz);turn(Math.atan2(dz,dx),1.2);
+      if(d<.04){H.walk=null;tgt=null}
+      else if(Math.abs(angDiff(Math.atan2(dz,dx),H.yaw))<.6){const m=Math.min(d,spd*dt);H.x+=dx/d*m;H.z+=dz/d*m;
+        const p0=Math.sin(H.ph);H.ph+=dt*6.283*frq;if(Math.sign(Math.sin(H.ph))!==Math.sign(p0))addDrop(H.x+Math.cos(H.yaw)*.05,H.z+Math.sin(H.yaw)*.05,.03,.05)}}
+    H.act+=((tgt?stride:0)-H.act)*Math.min(1,dt*3);
+    H.y=groundH(H.x,H.z);
+    return}
+  // flying off: a crouch, a spring, a few heavy beats with the legs trailing, climbing away until it is gone
+  const t=H.t;
+  if(t>.25){H.act+=(1-H.act)*Math.min(1,dt*6);H.ph+=dt*6.283*2.4*(.4+.6*H.act);
+    H.fold=Math.max(0,H.fold-dt*1.8);H.v=Math.min(6.5,H.v+dt*2.4);H.vy=t<4?1.7:.9;turn(H.goYaw,1.1);
+    H.x+=Math.cos(H.yaw)*H.v*dt;H.z+=Math.sin(H.yaw)*H.v*dt;H.y+=H.vy*dt;H.pitch=.15*smooth(.25,1,t)*(1-smooth(2,5,t));
+    if(t<1.6&&Math.floor(t*2.4)!==Math.floor((t-dt)*2.4))sfxNoise('lowpass',240,.7,.28,.05,[H.x,H.y+.6,H.z])}
+  if(t>30||Math.hypot(H.x,H.z)>75){H.st=0;H.y=-50;H.wait=Math.max(90,H.gap-H.since)}
+}
+// ---- Watch the heron: it stalks, freezes, stabs at the water, swallows, then flies off ----
+function actHeron(){
+  const H=HERON;if(H.st!==2)return{};
+  H.st=3;H.t=0;H.strikeT=0;H.walk=null;H.watched=true;
+  // a few slow steps: ahead if it can, else turning along the shallows, never toward you
+  const away=Math.atan2(H.z-player.z,H.x-player.x);
+  for(const o of[0,.6,-.6,1.2,-1.2,1.8,-1.8])for(const d of[.45,.35,.25]){const a=H.yaw+o,x=H.x+Math.cos(a)*d,z=H.z+Math.sin(a)*d;
+    if(!H.walk&&heronOK(x,z)&&Math.abs(angDiff(a,away))<2)H.walk=[x,z]}
+  return{msg:'The heron stalks, freezes, then stabs at the water',moment:'heron'};
+}
+// ---- Tree sparrows: perched on the stone lantern's roof and the pavilion's ridge by day, hopping about; come close and
+// they flutter off together, and come back a while later ----
+const SPAR={P:null,B:[]};
+function sparSetup(){
+  if(SPAR.P)return;const P=SPAR.P=[],lw=LANTERN[3];
+  // the lantern: the jewel on top and three of the roof's lifted corners; the pavilion: its ridge and two hip ends
+  P.push({x:LANTERN[0],y:LANTERN[1]+1.262,z:LANTERN[2],g:0,yaw:lw});
+  for(const k of[0,2,4]){const a=k*Math.PI/3+lw,r=.41;P.push({x:LANTERN[0]+Math.cos(a)*r,y:LANTERN[1]+.958,z:LANTERN[2]+Math.sin(a)*r,g:0,yaw:a+1.6})}
+  for(const z of[-.13,0,.13]){const q=PAV.W(0,3.04,z);P.push({x:q[0],y:q[1],z:q[2],g:1,yaw:PAV.w+Math.PI/2+(z>0?0:Math.PI)})}
+  for(const sz of[-1,1]){const q=PAV.W(1.08,2.22,sz*1.23);P.push({x:q[0],y:q[1],z:q[2],g:1,yaw:PAV.w+(sz>0?.8:-.8)})}
+  [0,1,5].forEach((pi,i)=>{const p=P[pi];SPAR.B.push({st:0,pi,x:p.x,y:p.y,z:p.z,yaw:p.yaw+(hrand()-.5),pitch:.3,amp:0,ph:0,fold:1,t:0,next:1+hrand()*3,s:.2+i*.3,
+    hop:null,vx:0,vy:0,vz:0,wait:0,peck:0,dl:0})});
+}
+function sparFree(b,g){const P=SPAR.P;return P.map((p,i)=>i).filter(i=>(g===undefined||P[i].g===g)&&!SPAR.B.some(o=>o!==b&&o.pi===i&&o.st!==3&&o.st!==2))}
+function sparChirp(b,n){if(!A.c||!P.s)return;const t=A.c.currentTime+.02,v=.02/(1+Math.hypot(b.x-player.x,b.z-player.z)*.2);for(let k=0;k<n;k++){const f=3600+Math.random()*900;birdNote(t+k*.09,f,f*.8,.05,v,0,f*1.1)}}
+function updateSparrows(dt){
+  sparSetup();const day=visDay(),P=SPAR.P;
+  for(const b of SPAR.B){b.t+=dt;
+    if(b.st===0){
+      const p=P[b.pi];b.fold=1;b.amp=0;b.peck=Math.max(0,b.peck-dt);b.pitch=.3-(b.peck>0?.9*Math.sin(b.peck/.3*Math.PI):0);
+      // flutter off when you come close (each a beat after the last), or for the night
+      const near=Math.hypot(p.x-player.x,p.z-player.z)<2.5;
+      if(near||!day){b.dl+=dt;if(b.dl>.04+b.s*.25||!day&&b.dl>b.s*4){b.st=2;b.t=0;b.dl=0;const a=Math.atan2(b.z-player.z,b.x-player.x)+(hrand()-.5)*.9;b.vx=Math.cos(a)*4.5;b.vz=Math.sin(a)*4.5;b.vy=2.2;b.yaw=a;sparChirp(b,2+Math.floor(hrand()*3))}continue}
+      b.dl=0;b.x=p.x;b.z=p.z;b.y=p.y+.025;b.next-=dt;
+      if(b.next<=0){b.next=1.2+hrand()*4;const r=hrand();
+        if(r<.35){b.yaw+=(hrand()<.5?-1:1)*(.5+hrand()*.9);b.hop={x0:b.x,y0:b.y,z0:b.z,pi:b.pi,T:.16,h:.025}}
+        else if(r<.65)b.peck=.3;
+        else{const f=sparFree(b,p.g).filter(i=>i!==b.pi&&Math.hypot(P[i].x-p.x,P[i].z-p.z)<1.7);
+          if(f.length){const i=f[Math.floor(hrand()*f.length)];b.hop={x0:b.x,y0:b.y,z0:b.z,pi:i,T:.3+Math.hypot(P[i].x-p.x,P[i].z-p.z)*.25,h:.1};b.yaw=Math.atan2(P[i].z-p.z,P[i].x-p.x);b.pi=i}}
+        if(b.hop){b.st=1;b.t=0}}}
+    else if(b.st===1){
+      const h=b.hop,q=P[h.pi],u=Math.min(1,b.t/h.T);b.x=h.x0+(q.x-h.x0)*u;b.z=h.z0+(q.z-h.z0)*u;b.y=h.y0+(q.y+.025-h.y0)*u+h.h*4*u*(1-u);
+      b.fold=h.h>.05?.35:1;b.amp=h.h>.05?1:0;b.ph+=dt*6.283*16;b.pitch=.15;
+      if(u>=1){b.st=0;b.hop=null;b.t=0;if(h.h>.05)b.yaw=q.yaw+(hrand()-.5)*1.2}}
+    else if(b.st===2){
+      // bounding flight: a burst of quick beats, then a dip on closed wings
+      b.x+=b.vx*dt;b.z+=b.vz*dt;b.y+=b.vy*dt;b.vy+=(.6-b.vy)*Math.min(1,dt*.8);
+      const bc=(b.t+b.s)%.45;b.fold=bc<.3?0:1;b.amp=bc<.3?1:0;b.ph+=dt*6.283*15;b.pitch=bc<.3?.05:-.08;b.yaw=Math.atan2(b.vz,b.vx);
+      if(b.t>6){b.st=3;b.t=0;b.wait=25+hrand()*30;b.y=-50}}
+    else if(b.st===3){
+      b.wait-=dt;
+      if(b.wait<=0&&day){const f=sparFree(b).filter(i=>Math.hypot(P[i].x-player.x,P[i].z-player.z)>5);
+        if(!f.length){b.wait=5;continue}
+        const i=f[Math.floor(hrand()*f.length)],q=P[i],a=hrand()*6.283;b.pi=i;b.st=4;b.t=0;
+        b.hop={x0:q.x+Math.cos(a)*18,y0:q.y+5,z0:q.z+Math.sin(a)*18,T:3.5+hrand()}}
+      else if(b.wait<=0)b.wait=10}
+    else{
+      // coming back: in over the garden, a last flutter and onto the perch
+      const h=b.hop,q=P[b.pi],u=Math.min(1,b.t/h.T),e=1-(1-u)*(1-u),cy=Math.max(h.y0,q.y)+1.5;
+      const nx=h.x0+(q.x-h.x0)*e,nz=h.z0+(q.z-h.z0)*e,ny=(1-e)*(1-e)*h.y0+2*e*(1-e)*cy+e*e*(q.y+.025);
+      if(Math.hypot(nx-b.x,nz-b.z)>1e-4)b.yaw=Math.atan2(nz-b.z,nx-b.x);b.x=nx;b.z=nz;b.y=ny;
+      const bc=(b.t+b.s)%.45;b.fold=u>.85?0:bc<.3?0:1;b.amp=u>.85||bc<.3?1:0;b.ph+=dt*6.283*15;b.pitch=u>.85?.5:.05;
+      if(Math.hypot(q.x-player.x,q.z-player.z)<2.5){b.st=2;b.t=0;b.vx=-Math.cos(b.yaw)*4;b.vz=-Math.sin(b.yaw)*4;b.vy=1.5;continue}
+      if(u>=1){b.st=0;b.t=0;b.hop=null;b.yaw=q.yaw+(hrand()-.5)*1.2;b.next=1+hrand()*2}}
+  }
+}
 // ---- Shishi-odoshi: tip it now ----
 function actShishi(){
   const S=SHISHI;if(!S)return{};
-  if(S.state!==0)return{msg:'The bamboo is already tipping'};
+  if(S.state!==0)return{msg:'The bamboo tips and knocks on its stone',moment:'shishi'};   // it was already on its way down: the moment still counts
   S.state=1;S.w=2.4;S.fill=Math.max(S.fill,.6);
   const p=S.W(-.55,.3,0);sfxNoise('bandpass',1100,.8,.55,.05,p,.3,6);
   return{msg:'The bamboo tips, empties and knocks on its stone',moment:'shishi'};
@@ -6183,7 +6667,7 @@ function updateCross(dt){
 function actUpdate(dt){
   updateNew(dt);updateCross(dt);actSetup();if(!ACTS.crown)return;
   const dk=dusk();
-  updateFrogs(dt);
+  updateFrogs(dt);updateHeron(dt);updateSparrows(dt);
   // A dragonfly perched on a rush tip by day, within arm's reach of you
   {let v=null,bd=1.2;if(flyDay()&&!ACTS.sit.on)for(const f of flies)if(f.land&&f.rd>=0){const d=Math.hypot(f.x-player.x,f.z-player.z);if(d<bd){bd=d;v=f}}ACTS.dfPick=v}
   // The stone lantern's candle: lighting it flares up over half a second; lit by hand it burns, flickering, even by day
@@ -6380,6 +6864,8 @@ window.ACT={
     const fr=ACTS.frogPick,df=ACTS.dfPick;
     if(fr&&Math.hypot(fr.x-player.x,fr.z-player.z)<2.4)out.push({id:'frog',name:'the frog',verb:'Startle',x:fr.x,y:fr.y-.1,z:fr.z,r:2.4});
     if(df)out.push({id:'dragonfly',name:'the dragonfly',verb:'Look closer at',x:df.x,y:df.y-.25,z:df.z,r:1.2});
+    // the heron, only while it stands in the shallows and you keep a few steps back (any nearer and it flies)
+    {const H=HERON,d=Math.hypot(H.x-player.x,H.z-player.z);if(H.st===2&&d>=4&&d<=8)out.push({id:'heron',name:'the heron',verb:'Watch',x:H.x,y:H.y+.75,z:H.z,r:8})}
     const gb=groundH(BELL[0],BELL[1]),gs=groundH(SEAT[0],SEAT[1]),gr=groundH(RAKE[0],RAKE[1]);
     out.push({id:'bell',name:'the temple bell',verb:'Ring',x:BELL[0],y:gb+1.55,z:BELL[1],r:1.8});
     out.push({id:'rake',name:'the gravel',verb:'Rake',x:RAKE[0],y:gr+.7,z:RAKE[1],r:1.7});
@@ -6394,14 +6880,16 @@ window.ACT={
   use(id){
     actSetup();if(!ACTS.crown)return{};
     if(ACTS.sit.on&&id!=='sit')return actReturn({});
-    const r=id==='shishi'?actShishi():id==='lantern'?actLantern():id==='cherry'?actCherry():id==='paper'?actPaper():id==='firefly'?actFirefly():id==='frog'?actFrog():id==='dragonfly'?actDragonfly():
+    const r=id==='shishi'?actShishi():id==='lantern'?actLantern():id==='cherry'?actCherry():id==='paper'?actPaper():id==='firefly'?actFirefly():id==='frog'?actFrog():id==='dragonfly'?actDragonfly():id==='heron'?actHeron():
       id==='bell'?actBell():id==='rake'?actRake():id==='sit'?actSit():id==='tea'?actTea():id==='chime'?actChime():{};
     return actReturn(r);
   },
   water:actWater,
   skip:actSkip,
-  // Where a thing with no spot of its own can be found (for hints): 'stones', the end of the stepping stones nearer you
+  // Where a thing with no spot of its own can be found (for hints): 'stones', the end of the stepping stones nearer you;
+  // 'heron', the heron while it is coming in or standing in the shallows (else null)
   where(id){
+    if(id==='heron'){const H=HERON;return H.st>=1&&H.st<=3?{x:H.x,y:H.y+.7,z:H.z}:null}
     if(id!=='stones')return null;const P=STEPS.P,a=P[1],b=P[P.length-2],e=Math.hypot(player.x-a.x,player.z-a.z)<Math.hypot(player.x-b.x,player.z-b.z)?a:b;
     return{x:e.x,y:e.h,z:e.z}},
   tick(dt){},
@@ -6435,6 +6923,7 @@ const JRNL=[
   ['stones','Stepping stones','Cross the pond on the stepping stones'],
   ['tea','A cup of tea','Pour tea in the pavilion'],
   ['chime','Wind chime','Ring the glass wind chime'],
+  ['heron','A grey heron','Watch the heron fish by day — it comes and goes'],
   ['golden','The golden koi','Feed the koi until a golden one comes'],
 ];
 const NWORD=['no','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve','thirteen','fourteen','fifteen','sixteen','seventeen','eighteen'];
@@ -6454,7 +6943,8 @@ function hud(dt){
   try{ambience(dt)}catch(e){}
   findAimSpot();guideTick(dt);nudgeTick(dt);
   // The marker, the Show me pointer and a photo are done just after the frame that is being drawn now (see afterFrame)
-  if(aimSpot||markOn||GUIDE.t>0||guideOn||photoReq)afterFrameSoon();
+  if(picKey&&(picT-=dt)<=0)picReq=true;
+  if(aimSpot||markOn||GUIDE.t>0||guideOn||photoReq||picReq)afterFrameSoon();
 }
 // ---- The festival: the reward for a full journal, then a saved switch in Settings ----
 let festLoaded=false;
@@ -6463,7 +6953,7 @@ function festCall(on){try{window.ACT?.festival?.(on)}catch(e){console.warn(e)}}
 function setFestival(on){on=!!on;if(on&&!allFound())return;const was=!!P.fest;P.fest=on;save();syncFest();if(on||was)festCall(on)}
 function syncFest(){const all=allFound();$('festRow').hidden=!all;$('fest').checked=all&&!!P.fest}
 // ---- Volume: one gain between the sound section's master gain and the speakers (the Sound switch still mutes) ----
-P.v??=1;P.fest??=false;
+P.v??=1;P.fest??=false;P.pics??={};
 function applyVolume(){
   if(!A.c||!A.out)return;
   if(!A.vol){try{A.vol=A.c.createGain();A.out.disconnect();A.out.connect(A.vol);A.vol.connect(A.c.destination)}catch(e){A.vol=null;return}}
@@ -6484,7 +6974,7 @@ function syncJournal(){
   const f=P.found,n=JRNL.filter(m=>f.includes(m[0])).length;
   if(!(jFlashT>0))$('jcount').textContent='Moments '+n+'/'+JRNL.length;
   $('jnl').classList.toggle('all',n===JRNL.length);
-  $('jlist').innerHTML=JRNL.map(([k,name,hint])=>f.includes(k)?`<li class="got"><i></i><b>${name}</b><small>${hint}</small></li>`:
+  $('jlist').innerHTML=JRNL.map(([k,name,hint])=>f.includes(k)?(P.pics[k]?`<li class="got pic" data-p="${k}"><img src="${P.pics[k]}" alt=""><b>${name}</b><small>${hint}</small></li>`:`<li class="got"><i></i><b>${name}</b><small>${hint}</small></li>`):
     `<li data-k="${k}"><i></i><b>${name}</b><small>${hint}</small><button class="show" data-k="${k}">Show me</button></li>`).join('');
   const all=nWord(JRNL.length);
   $('jline').hidden=!n;$('jline').textContent=n===JRNL.length?'All '+all+' moments found.':'Your journal: '+n+' of '+JRNL.length+' moments found.';
@@ -6498,6 +6988,7 @@ function jFound(key){
   if(GUIDE.k===key)guideEnd();jIdleT=Math.min(jIdleT,0);
   jFlashT=3;$('jnl').classList.add('flash');$('jcount').textContent='✓ '+JNAME[key];syncJournal();
   jChime();
+  picKey=key;picT=PIC_WAIT;
   if(allFound()){jDoneT=3.2;syncFest()}
   return true;
 }
@@ -6508,25 +6999,59 @@ function jChime(){
     g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(v,t+d+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d+1.6);
     o.connect(g).connect(A.out);o.start(t+d);o.stop(t+d+1.7)}
 }
+// ---- Journal photos: a little square print of the view taken a moment after each find (canvas only, no HUD), kept in
+// the save as a small JPEG; tapping a found row opens it larger. Old saves, or a full album, just keep the tick. ----
+const PIC_N=176,PIC_Q=.7,PIC_MAX=250000,PIC_WAIT=.3,PIC_RE=/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/;
+let picKey=null,picT=0,picReq=false,picCv=null,picShown=false;
+const picBytes=()=>Object.values(P.pics).reduce((n,u)=>n+u.length,0);
+// Only well-formed pictures of moments in the journal come back from a save
+function cleanPics(){const o={};if(P.pics&&typeof P.pics==='object')for(const[k,u]of Object.entries(P.pics))if(JNAME[k]&&typeof u==='string'&&PIC_RE.test(u))o[k]=u;P.pics=o}
+function takePic(){
+  const k=picKey;picKey=null;picReq=false;
+  if(!k||!P.found.includes(k)||P.pics[k])return;
+  try{
+    const w=cv.width,h=cv.height,s=Math.min(w,h);if(!(s>0))return;
+    const c=picCv||(picCv=document.createElement('canvas'));c.width=c.height=PIC_N;
+    const x=c.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(cv,(w-s)/2,(h-s)/2,s,s,0,0,PIC_N,PIC_N);
+    const u=c.toDataURL('image/jpeg',PIC_Q);
+    if(typeof u!=='string'||!PIC_RE.test(u)||picBytes()+u.length>PIC_MAX)return;
+    P.pics={...P.pics,[k]:u};
+    if(!save()){const{[k]:_,...rest}=P.pics;P.pics=rest;save();return}
+    syncJournal();
+  }catch(e){}
+}
+function openPic(k){
+  const u=P.pics[k];if(!u||!JNAME[k])return;
+  $('lbimg').src=u;$('lbname').textContent=JNAME[k];$('lbhint').textContent=JRNL.find(m=>m[0]===k)[2];$('lbox').hidden=false;picShown=true;
+}
+const picOpen=()=>picShown;
+function closePic(){if(picShown){picShown=false;$('lbox').hidden=true;$('lbimg').removeAttribute?.('src')}}
+$('lbox').addEventListener('click',e=>{e.preventDefault?.();closePic()});
+
 // ---- Show me: from the journal, a soft pointer toward a moment not found yet, for about 20 s or until you get there ----
 // Which ACT spot each moment is found at. Moments with no spot (feeding, skipping, the golden koi), or whose spot is not
 // there right now (no fireflies by day, no dragonfly at night, a frog only shows up close), get a one-line hint instead,
 // and where passing the time helps, the pointer goes to the flat stone.
-const JSPOT={shishi:'shishi',lantern:'lantern',bell:'bell',petals:'cherry',rake:'rake',paper:'paper',sit:'sit',firefly:'firefly',frog:'frog',dragonfly:'dragonfly',stones:'stones',tea:'tea',chime:'chime'};
+const JSPOT={shishi:'shishi',lantern:'lantern',bell:'bell',petals:'cherry',rake:'rake',paper:'paper',sit:'sit',firefly:'firefly',frog:'frog',dragonfly:'dragonfly',stones:'stones',tea:'tea',chime:'chime',heron:'heron'};
+// Things that wander about with no spot until you are near (the heron): ACT.where says where they are, or null
+function whereOf(k){try{const p=window.ACT?.where?.(k);return p&&isFinite(p.x)&&isFinite(p.z)?p:null}catch(e){return null}}
 function jHint(k){
   let night=false;try{night=lighting().night>.5}catch(e){}
   switch(k){
     case'firefly':return night?['Fireflies drift low over the grass after dark. Walk toward a soft glow.']:['Fireflies come out after dusk. Sit on the flat stone to pass the time.','sit'];
-    case'dragonfly':return night?['Dragonflies land by day. Sit on the flat stone to let the night pass.','sit']:['Dragonflies land on the lily pads by day. Wait by the water and watch.'];
+    case'dragonfly':return night?['Dragonflies land by day. Sit on the flat stone to let the night pass.','sit']:['Dragonflies perch on the rushes at the edge of the pond by day. Walk up slowly to one.'];
     case'frog':return['Frogs rest on the lily pads. Walk along the bank and get close to one.'];
     case'feed':return['Tap the water near you to feed the koi.'];
     case'skip':return['Tap water further out to skip a stone.'];
     case'golden':return['Keep feeding the koi. A golden one comes in time.'];
     case'stones':return['Find the stepping stones across the pond and walk over them to the far bank.'];
+    case'heron':{let rain=0;try{rain=W.rain}catch(e){}
+      return night?['The heron comes by day. Sit on the flat stone to let the night pass.','sit']:rain>.3?['The heron stays away in the rain. It comes back once it clears.']:
+        ['A grey heron drops in now and then by day, in the shallows well away from you. Keep wandering the garden.']}
   }
   return['Look around the garden: '+(JRNL.find(m=>m[0]===k)?.[2]||'').toLowerCase()+'.'];
 }
-const GUIDE={k:null,id:null,t:0,x:0,y:0,z:0,r:1.5,lost:0,pend:false};
+const GUIDE={k:null,id:null,t:0,x:0,y:0,z:0,r:1.5,lost:0,pend:false,wk:null};
 let guideOn=false,lastSpots=null;
 const spotList=()=>{try{return window.ACT?.spots?.()||[]}catch(e){return[]}};
 function showMe(k){
@@ -6535,13 +7060,19 @@ function showMe(k){
   const list=spotList(),id=JSPOT[k];let s=id&&list.find(o=>o.id===id),msg=JRNL.find(m=>m[0]===k)[2];
   // Sitting, the only spot on offer is standing up: point at the fixed things once you are up again
   const pend=!s&&sitting()&&/^(shishi|lantern|bell|petals|rake|paper|tea|chime)$/.test(k);
+  // The heron while it is about but not yet close: point at it from afar, and end the pointer about 8 m off
+  let wk=null;if(!s&&!pend&&k==='heron'){const w=whereOf('heron');if(w){s={id:'heron',x:w.x,y:w.y||0,z:w.z,r:9};wk='heron';msg='There is a heron in the shallows. Walk over quietly; not too close.'}}
+  // The stepping stones have no spot: point at the end nearer you, and leave the rest to your feet
+  if(!s&&!pend&&k==='stones'){const w=whereOf('stones');if(w){s={id:'stones',x:w.x,y:w.y||0,z:w.z,r:1.4};wk='stones';msg='The stepping stones start here. Walk across to the far bank.'}}
   if(!s&&!pend){const h=jHint(k);msg=h[0];if(h[1])s=list.find(o=>o.id===h[1])}
   guideEnd();GUIDE.k=k;
-  if(s)Object.assign(GUIDE,{id:s.id,t:20,x:s.x,y:s.y||0,z:s.z,r:s.r||1.5,lost:0,pend:false});
-  else if(pend)Object.assign(GUIDE,{id:id,t:20,lost:0,pend:true});
+  if(s)Object.assign(GUIDE,{id:s.id,t:20,x:s.x,y:s.y||0,z:s.z,r:guideR(s),lost:0,pend:false,wk});
+  else if(pend)Object.assign(GUIDE,{id:id,t:20,lost:0,pend:true,wk:null});
   toast(msg,false,s||pend?4:5.5);afterFrameSoon();
 }
-function guideEnd(){GUIDE.t=0;GUIDE.id=null;GUIDE.k=null}
+// How near counts as there: the spot's reach, but the heron's wide one only once you face it (or are almost upon it)
+const guideR=s=>s.id==='heron'&&!(s.r>8.5)?Math.min(s.r||1.5,4.5):s.r||1.5;
+function guideEnd(){GUIDE.t=0;GUIDE.id=null;GUIDE.k=null;GUIDE.wk=null}
 function guideTick(dt){
   if(!(GUIDE.t>0))return;
   if(!inPlay()||paused()||photo||$('jnl').open)return;
@@ -6549,7 +7080,10 @@ function guideTick(dt){
   if((GUIDE.t-=dt)<=0)return guideEnd();
   // Follow the thing if it moves (a firefly, a paper lantern); give up if it has gone
   if(lastSpots){const s=lastSpots.find(o=>o.id===GUIDE.id);
-    if(s){GUIDE.x=s.x;GUIDE.y=s.y||0;GUIDE.z=s.z;GUIDE.r=s.r||1.5;GUIDE.lost=0;GUIDE.pend=false}else if((GUIDE.lost+=dt)>4)return guideEnd()}
+    const w=!s&&GUIDE.wk?whereOf(GUIDE.wk):null;
+    if(s){GUIDE.x=s.x;GUIDE.y=s.y||0;GUIDE.z=s.z;GUIDE.r=guideR(s);GUIDE.lost=0;GUIDE.pend=false}
+    else if(w){GUIDE.x=w.x;GUIDE.y=w.y||0;GUIDE.z=w.z;GUIDE.lost=0}
+    else if((GUIDE.lost+=dt)>4)return guideEnd()}
   // Close enough to use it: the usual ring and prompt take over
   if(!GUIDE.pend&&(Math.hypot(GUIDE.x-player.x,GUIDE.z-player.z)<GUIDE.r*.85||aimSpot?.id===GUIDE.id))guideEnd();
 }
@@ -6586,7 +7120,8 @@ function nudgeTick(dt){
   if(!inPlay()||paused()||photo||$('jnl').open||GUIDE.t>0||$('jnl').classList.contains('all'))return;
   if((jIdleT+=dt)>=90){jIdleT=-150;jNudgeT=1.8;$('jnl').classList.add('nudge')}
 }
-$('jlist').addEventListener('click',e=>{const li=e.target?.closest?.('li[data-k]');if(li){e.preventDefault?.();showMe(li.dataset.k)}});
+$('jlist').addEventListener('click',e=>{const li=e.target?.closest?.('li[data-k]');if(li){e.preventDefault?.();showMe(li.dataset.k);return}
+  const pi=e.target?.closest?.('li[data-p]');if(pi){e.preventDefault?.();openPic(pi.dataset.p)}});
 
 // ---- Ambience laid over the sound section's water, wind, birdsong and night crickets (all through A.out, so the
 // Sound toggle and volume cover it, and nothing plays before the first tap or key wakes the audio):
@@ -6629,6 +7164,10 @@ function actCall(fn,...a){try{return actResult(window.ACT?.[fn]?.(...a))}catch(e
 if(window.ACT)window.ACT.onMoment=e=>actResult(e);
 
 // ---- Things to use: the nearest spot in reach that the player is roughly facing ----
+// Creatures have a wide reach (a frog's is 2.4 m), so one off to the side must not take the prompt from the bamboo or the
+// bell right in front of you: their score counts 1.6x, unless the creature is close and straight ahead (a firefly come to
+// hover in front of you), when it wins over a stone you are standing beside. The heron is scored on its own (see below).
+const CREATURE=/^(frog|dragonfly|firefly)$/;
 const sitting=()=>!!window.ACT?.sitting;
 const STAND={id:'sit',verb:'Stand',name:'',stand:true};
 function findAimSpot(){
@@ -6640,7 +7179,10 @@ function findAimSpot(){
     const fx=Math.sin(player.yaw),fz=Math.cos(player.yaw);
     for(const s of list){const dx=s.x-player.x,dz=s.z-player.z,d=Math.hypot(dx,dz);if(d>(s.r||1.5))continue;
       const c=d<.5?1:(dx*fx+dz*fz)/d;if(c<.55)continue;
-      const sc=d*(2-c);if(sc<bs){bs=sc;best=s}}
+      // the heron is watched from 4-8 m off: it counts as 1.4 m away, but only while you look right at it
+      let sc;if(s.id==='heron'){if(c<.97)continue;sc=1.4*(2-c)}
+      else sc=d*(2-c)*(CREATURE.test(s.id)?(c>.94&&d<1.3?.7:1.6):1);
+      if(sc<bs){bs=sc;best=s}}
   }
   aimSpot=best;
   const key=best?best.id+'|'+best.verb+'|'+best.name:'';
@@ -6659,7 +7201,7 @@ let markOn=false,afterQ=false;
 function afterFrameSoon(){if(!afterQ){afterQ=true;requestAnimationFrame(afterFrame)}}
 // Asked for from inside frame(), this runs on the next display frame right after frame() itself, so the ring follows the
 // picture without lag and a photo reads the canvas before the browser clears it
-function afterFrame(){afterQ=false;placeMark();placeGuide();if(photoReq)takePhoto()}
+function afterFrame(){afterQ=false;placeMark();placeGuide();if(photoReq)takePhoto();if(picReq)takePic()}
 function placeMark(){
   const s=aimSpot&&!aimSpot.stand?aimSpot:null,el=$('mark');let on=false;
   if(s&&lastView){
@@ -6674,7 +7216,7 @@ let photo=false,photoReq=false,photoDimT=0;
 function setPhoto(on){
   if(on&&!inPlay())return;
   photo=on;document.body?.classList.toggle('photo',on);$('photobar').hidden=!on;
-  if(on){$('panel').open=false;$('jnl').open=false;photoDim(false)}
+  if(on){$('panel').open=false;$('jnl').open=false;closePic();photoDim(false)}
   else{clearTimeout(photoDimT);document.activeElement?.blur?.()}
 }
 // The bar fades back after a moment so it does not sit in the view while framing a shot
@@ -6694,6 +7236,7 @@ function takePhoto(){
 }
 let DL=null;try{window.claude?.use?.('downloads')?.then(d=>{DL=d}).catch(()=>{})}catch(_){}
 function tap(x,y){
+  if(picOpen()){closePic();return}
   if(paused()){$('panel').open=false;return}
   if($('jnl').open){$('jnl').open=false;return}
   if(photo){photoDim(!$('photobar').classList.contains('dim'));return}
@@ -6705,8 +7248,8 @@ function tap(x,y){
   if(d[1]<-.01){const k=-eye[1]/d[1];hx=eye[0]+d[0]*k;hz=eye[2]+d[2]*k;water=pondSD(hx,hz)<-.15}
   // Sitting on the stone, a tap on the water still feeds the koi (they come to you) and anything else stands you up
   if(sitting()){if(!water){actCall('use','sit');return}}
-  // Tapping the thing itself, or water right beside it, uses it
-  else if(!water||aimSpot&&Math.hypot(hx-aimSpot.x,hz-aimSpot.z)<2.5){useAimSpot();return}
+  // Tapping the thing itself (or right by it on screen) uses it; any other water feeds or skips, even with something in reach
+  else if(!water||aimSpot&&onSpot(aimSpot,x,y,hx,hz)){useAimSpot();return}
   if(!window.ACT){addDrop(hx,hz,.08,.4);spawnSplash(hx,hz,6,1);plop(380+rand()*100,1100+rand()*300,.14,.2);return}
   const dist=Math.hypot(hx-player.x,hz-player.z);
   if(dist<=TOSS_R)actCall('water',hx,hz);
@@ -6714,6 +7257,16 @@ function tap(x,y){
   else toast(sitting()?'Too far to throw from here':'Walk closer to the water');
 }
 
+// Is a tap at (x,y) on screen, hitting the water at (hx,hz), a tap on the thing s? Within a step of it on the water, on the
+// prompt, or near where it is drawn (its ring sits .32 above it; a creature on the water is hit only as the water behind it)
+function onSpot(s,x,y,hx,hz){
+  if(Math.hypot(hx-s.x,hz-s.z)<.9)return true;
+  // a tap on the prompt itself ("Tap to float a paper lantern") is a tap on the thing
+  const pe=$('prompt');if(pe.classList.contains('on')){const b=pe.getBoundingClientRect(),m=12;if(x>b.left-m&&x<b.right+m&&y>b.top-m&&y<b.bottom+m)return true}
+  if(!lastView)return false;
+  for(const dy of[0,.32]){const q=project(s.x,(s.y||0)+dy,s.z);if(q.fz>.1&&Math.hypot(q.px-x,q.py-y)<Math.max(56,.13*Math.min(q.r.width,q.r.height)))return true}
+  return false;
+}
 // ---- Input: left thumb or WASD walks, drag looks, tap or click to use things ----
 const ptrs=new Map();
 function setStick(on,x,y){const el=$('stick');
@@ -6754,7 +7307,8 @@ addEventListener('keydown',e=>{if(typing(e))return;const k=e.key.toLowerCase();
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 addEventListener('blur',()=>{keys.clear();stick.id=null;stick.dx=stick.dy=0;setStick(false)});
 if(mobile)$('stick').hidden=false;
-else $('howto').innerHTML='<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, drag to look. Click things or press <kbd>E</kbd> to use them, <kbd>P</kbd> for a photo.';
+else{const lp=$('lbox').querySelector('p');if(lp)lp.textContent='Click anywhere to close'}
+if(!mobile)$('howto').innerHTML='<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, drag to look. Click things or press <kbd>E</kbd> to use them, <kbd>P</kbd> for a photo.';
 
 // ---- Panel ----
 const QHINT={low:'fastest',med:'for phones',high:'for laptops',ultra:'for desktop graphics'};
@@ -6765,7 +7319,7 @@ function syncUI(){
   for(const b of document.querySelectorAll('#presets button'))b.setAttribute('aria-pressed',Math.abs(+b.dataset.t-P.t)<.01);
 }
 // An automatic quality drop is not remembered: the next visit starts from the quality the player picked
-function save(){try{localStorage.setItem('koi-pond',JSON.stringify({...P,tv:1,q:P.qPick||P.q,qPick:undefined}))}catch(e){}}
+function save(){try{localStorage.setItem('koi-pond',JSON.stringify({...P,tv:1,q:P.qPick||P.q,qPick:undefined}));return true}catch(e){return false}}
 for(const k of['t','w','b','e','f','v'])$(k).addEventListener('input',e=>{P[k]=+e.target.value;syncUI();save()});
 $('r').addEventListener('change',e=>{P.r=e.target.checked;save()});
 $('s').addEventListener('change',e=>{P.s=e.target.checked;$('v').disabled=!P.s;audioWake();save()});
@@ -6773,17 +7327,17 @@ $('fest').addEventListener('change',e=>setFestival(e.target.checked));
 for(const b of document.querySelectorAll('#presets button'))b.addEventListener('click',()=>{P.t=+b.dataset.t;syncUI();save()});
 for(const b of document.querySelectorAll('#quality button'))b.addEventListener('click',()=>{autoDropped=true;P.qPick=null;setQuality(b.dataset.q)});
 // Opening the settings refreshes them; closing them hands the keys back to the game. Settings and journal never stay open together.
-$('panel').addEventListener('toggle',()=>{if($('panel').open){syncUI();$('jnl').open=false}else document.activeElement?.blur?.()});
-$('jnl').addEventListener('toggle',()=>{if($('jnl').open){$('panel').open=false;jIdleT=Math.min(jIdleT,0)}else document.activeElement?.blur?.()});
+$('panel').addEventListener('toggle',()=>{if($('panel').open){syncUI();$('jnl').open=false;closePic()}else document.activeElement?.blur?.()});
+$('jnl').addEventListener('toggle',()=>{if($('jnl').open){$('panel').open=false;jIdleT=Math.min(jIdleT,0)}else{closePic();document.activeElement?.blur?.()}});
 $('play').addEventListener('click',()=>{audioWake();startGame()});
 $('keep').addEventListener('click',()=>{$('done').hidden=true;document.activeElement?.blur?.()});
 // Clearing the journal takes a second tap, so it never happens by accident
 let jResetT=0;
 $('resetJ').addEventListener('click',()=>{const b=$('resetJ'),now=performance.now();
   if(now-jResetT>3000){jResetT=now;b.textContent='Tap again to clear';setTimeout(()=>{b.textContent='Reset journal'},3000);return}
-  jResetT=0;b.textContent='Reset journal';const fest=P.fest;P.found=[];P.fest=false;if(fest)festCall(false);guideEnd();jDoneT=0;$('done').hidden=true;save();syncJournal();toast('Journal cleared')});
+  jResetT=0;b.textContent='Reset journal';const fest=P.fest;P.found=[];P.pics={};picKey=null;picReq=false;closePic();jFlashT=0;$('jnl').classList.remove('flash');P.fest=false;if(fest)festCall(false);guideEnd();jDoneT=0;$('done').hidden=true;save();syncJournal();toast('Journal cleared')});
 $('resetLook').addEventListener('click',()=>{Object.assign(P,LOOK0);syncUI();save()});
-addEventListener('keydown',e=>{if(e.key==='Escape'){if(photo){setPhoto(false);return}const p=$('panel');p.open=!p.open;if(!p.open)document.activeElement?.blur?.()}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(picOpen()){closePic();return}if(photo){setPhoto(false);return}const p=$('panel');p.open=!p.open;if(!p.open)document.activeElement?.blur?.()}});
 $('cam').addEventListener('click',()=>setPhoto(true));
 $('snap').addEventListener('click',e=>{e.stopPropagation();savePhoto();photoDim(false)});
 $('unphoto').addEventListener('click',()=>setPhoto(false));
@@ -6795,6 +7349,7 @@ function start(saved){
   Object.assign(P,stored,saved&&saved.P||{});delete P.best;
   if(!QUALITY[P.q])P.q='med';
   if(!Array.isArray(P.found))P.found=[];
+  cleanPics();
   resetGame();initProps();syncUI();syncJournal();
   window.claude?.hot?.snapshot?.(()=>({P}));
   if(init())requestAnimationFrame(frame);
