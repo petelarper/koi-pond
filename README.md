@@ -7,6 +7,7 @@ A real-time 3D koi pond in a small Japanese garden, built with WebGL2 and custom
 ## What's in it
 
 - Rebuilt light, water, trees, moss, stones and pavilion for a big step up in realism ([before and after](docs/before-after.jpg))
+- Fairy tale light: pearl and rose rain with the lanterns lit, deep blue nights, and cherry blossom that stays pink by lantern light ([rain and night, before and after](docs/rain-and-night.jpg))
 - You start behind a moon gate and walk into the garden
 - A hand-held rake that leaves lasting lines in the gravel, and flips over to smooth them
 - The bell, water, tea, bamboo and lanterns are worked by hand

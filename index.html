@@ -920,7 +920,7 @@ ${gravelBody()}
   if(rw > 0.) alb = max(mix(vec3(dot(alb, vec3(.3,.59,.11))), alb, 1. + .5*rw), 0.)*(1. - .12*rw - .3*rw*g);
   float rough = mix(A.a, .22, clamp(wet,0.,1.)*.75*(1. - .75*mossy));
   float film = rw*(1. - .85*gcov);
-  rough = mix(rough, .06, film*(.5 + .5*g));
+  rough = mix(rough, .06, film*(.5 + .5*g)*smoothstep(.86, .97, ng.y));   // (a slope sheds its water: no glaze there)
   n = normalize(mix(n, ng, film*.35));
   // Puddles gather in flat, low hollows as rain keeps falling, mirror the sky and ring with drops
   float pud = 0.;
@@ -932,7 +932,7 @@ ${gravelBody()}
       n = normalize(mix(n, normalize(ng + vec3(rr.x, 0., rr.y)), pud));
       alb *= 1. - .45*pud; rough = mix(rough, .02, pud);
     }
-    rough = mix(rough, .08, smoothstep(lvl - .06, lvl, pv)*uWet*.6*(1. - .8*mossy)); mossy *= 1. - pud;
+    rough = mix(rough, .08, smoothstep(lvl - .06, lvl, pv)*uWet*.6*(1. - .8*mossy)*smoothstep(.95, .985, ng.y)); mossy *= 1. - pud;
   }
   float sh = shadow(vP, ng)*gSh, ao = B.a*gao*(h < 0. ? 1. : mix(.7, 1., smoothstep(0.,.25,h)))*mix(.5, 1., cr); ao = mix(ao, 1., .16*step(0., h));
   // Moss is a pile of upright shoots: its fuzz catches a low sun that would only skim level ground, so its light leans toward the sun
@@ -1695,7 +1695,7 @@ void main(){
   bool pink = k < 2 && imp < .5;
   float ao = mix(pink ? .16 : .07, 1., sky)*mix(pink ? .5 : .32, 1., deep);
   vAmb = ambient(sn)*ao; if(k == 2) vAmb *= vec3(1.5,1.15,1.); if(pink) vAmb = vAmb*vec3(1.40,.93,1.03) + uLightCol*vec3(.078,.044,.070)*(.35 + .65*sky);   // light handed on from petal to petal
-  if(uGlow > 0. || uLan[0].w > .01) vAmb += lanternLight(p, normalize(sn + toE*.5));
+  if(uGlow > 0. || uLan[0].w > .01) vAmb += lanternLight(p, normalize(sn + toE*.5))*(pink ? vec3(.92,.80,1.75) : vec3(1.));   // blossom stays pink by lamplight
   float sh = imp > .5 ? cloudShade(c)*mix(.45, 1., smoothstep(-.9, .9, q.y)) : leafSun(p + uLightDir*.16 + sn*.05);
   vSun = uLightCol*sh;
   vM = vec4(pink ? .40 : .18, pink ? .75 : k == 2 ? 1.1 : k == 5 || k == 4 ? .40 : .70, k == 6 || k == 7 ? .5 : .34, imp);
@@ -3786,9 +3786,9 @@ void main(){
       vec4 L = i < 8 ? uLamp[i] : i < 13 ? vec4(uLan[i - 8].xyz + vec3(0,.05,0), uLan[i - 8].w*.42) : vec4(uLantern, uGlow*1.2);
       if(L.w <= .002) continue;
       vec3 v = L.xyz - uCamPos; float b = dot(v, d), c = sqrt(max(dot(v, v) - b*b, 0.) + .012);
-      h += LAMPC*L.w*(atan((far - b)/c) + atan(b/c))/c*exp(-c*.9);
+      h += L.w*(atan((far - b)/c) + atan(b/c))/c*(exp(-c*2.4)*1.15 + exp(-c*.9)*.22);
     }
-    S += h*hz;
+    S += h*hz*vec3(1.,.58,.27);   // (tight round the lamp: a wide one turns the blue of the night to brown)
   }
   o = vec4(S*uHdr, T);
 }`;
@@ -4160,6 +4160,9 @@ void main(){
 // ---- Falling rain, drawn on the final image after the temporal blend (TAA would smear fast streaks down to a tenth) ----
 // Three depths of drops, each motion-blurred into a long tapered streak that catches the grey light of the sky: bright
 // against dark trees, faintly grey against the bright sky. Near drops are bigger, faster, softer (out of focus) and fewer.
+const GRAIN_GLSL = `// Even noise with no weave in it, from the pixel's own number and the moment
+float grain(float k){ uvec2 q = uvec2(gl_FragCoord.xy); uint h = q.x*1973u + q.y*9277u + uint(fract(uTime*7.31 + k*.37)*65536.)*26699u; h = (h ^ 61u) ^ (h >> 16); h *= 9u; h ^= h >> 4; h *= 0x27d4eb2du; h ^= h >> 15; return float(h & 65535u)/65535.; }
+`;
 const RAIN_GLSL = `
 uniform float uRain, uRainL; uniform vec2 uRainRes;
 float rh(vec2 p){ p = fract(p*vec2(233.34,851.73)); p += dot(p, p+23.45); return fract(p.x*p.y); }
@@ -4182,12 +4185,13 @@ vec3 rainFx(vec3 col, vec2 uv, float t){
     // brightest just above the falling head, fading up the blurred trail
     a += amt*(.4 + h)*exp(-dx*dx)*smoothstep(0., .1, s)*(1. - smoothstep(.3, 1., s));
   }
-  return mix(col, vec3(.88,.92,.97)*uRainL, min(a*uRain, .55));
+  return mix(col, max(vec3(.86,.90,1.)*uRainL, col*.94), min(a*uRain, .55));   // (a drop never darkens what glows behind it)
 }`;
 
 const FXAA_FS = HEAD + RAIN_GLSL + `
 in vec2 vUv; out vec4 o;
 uniform sampler2D uTex; uniform vec2 uTexel; uniform float uTime;
+`+GRAIN_GLSL+`
 float lum(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
 float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 void main(){
@@ -4202,7 +4206,7 @@ void main(){
   vec3 b = a*.5 + .25*(texture(uTex, vUv - dir*.5).rgb + texture(uTex, vUv + dir*.5).rgb);
   float lb = lum(b);
   vec3 c = rainFx((lb < lmin || lb > lmax) ? a : b, vUv, uTime);
-  o = vec4(c + (hash(vUv*913. + fract(uTime)*71.) - .5)*.014, 1);
+  o = vec4(c + (grain(0.) - .5)*.014, 1);
 }`;
 
 // ---- Temporal anti-aliasing: each frame is rendered with a tiny sub-pixel shift and blended into a reprojected history ----
@@ -4264,6 +4268,7 @@ void main(){
 const PRESENT_FS = HEAD + RAIN_GLSL + `
 in vec2 vUv; out vec4 o;
 uniform sampler2D uTex; uniform vec2 uTexel; uniform float uTime;
+`+GRAIN_GLSL+`
 float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 void main(){
   const vec3 Y = vec3(.299,.587,.114);
@@ -4275,7 +4280,7 @@ void main(){
   float lo = min(lm, min(min(l, r), min(u, d))), hi = max(lm, max(max(l, r), max(u, d)));
   float ls = clamp(lm + (lm - (l + r + u + d)*.25)*.45, lo, hi);
   vec3 col = rainFx(max(m + (ls - lm), 0.), vUv, uTime);
-  o = vec4(col + (hash(vUv*913. + fract(uTime)*71.) - .5)*.01, 1);
+  o = vec4(col + (grain(0.) - .5)*.01, 1);
 }`;
 
 // ---- Post: downsample/bright pass, blur, composite ----
@@ -4306,7 +4311,7 @@ void main(){
 const COMPOSITE_FS = HEAD + `
 in vec2 vUv; out vec4 o;
 uniform sampler2D uScene, uB1, uB2, uB3, uB4, uAirT, uDepth, uLum, uAO; uniform float uExp, uBloom, uHdr, uTime, uRain, uAsp, uAirOn, uAOOn, uNight, uThresh, uSat;
-// Filmic curve: a firm toe (shade goes properly dark), a straight middle, a long shoulder. Run on each channel it bends hues toward
+`+GRAIN_GLSL+`// Filmic curve: a firm toe (shade goes properly dark), a straight middle, a long shoulder. Run on each channel it bends hues toward
 // yellow and washes them out, run on the brightest one alone it looks like plastic: this is a blend of the two, and what is brighter
 // than the film can hold burns out to white the way a lamp does.
 vec3 cur(vec3 x){ return x*(2.35*x + .04)/(x*(2.25*x + .62) + .15); }
@@ -4382,9 +4387,11 @@ void main(){
     // A faint veil of spray, most at the far top of the frame. The streaks themselves are drawn after the TAA, in rainFx.
     col = mix(col, vec3(.30,.35,.38)*(1. - .85*uNight), uRain*(.02 + .05*smoothstep(.35, 1., vUv.y)));
   }
+  // Storybook ink: the deepest shade is never black but a dark violet, and it fades out well before the middle tones
+  col += vec3(.0030,.0014,.0058)*pow(1. - clamp(dot(col, vec3(.2126,.7152,.0722)), 0., 1.), 6.);
   col = pow(col, vec3(1./2.2));
   // Fine film grain and dither: hides banding in the smooth gradients of sky and water
-  float g1 = hash(vUv*913.7 + fract(uTime*7.31)), g2 = hash(vUv*577.3 + fract(uTime*3.17) + 4.1);
+  float g1 = grain(1.), g2 = grain(2.);
   col += (g1 + g2 - 1.)*(1.6/255. + .012*(1. - dot(col, vec3(.33))));
   o = vec4(col, 1);
 }`;
@@ -6725,13 +6732,13 @@ const MOODS=[
  {t:.24,key:[3.6,2.75,1.8],up:[.24,.38,.56],side:[.13,.21,.21],sideW:[.30,.27,.18],zen:[.055,.18,.56],mid:[.24,.44,.74],hor:[.62,.76,.86],horW:[1.05,.94,.78],glow:[1.6,1.2,.8],gl:[1.6,.15],hz:[.34,.47,.55],hzW:[.72,.66,.52],hzd:.024,mist:.22,ex:.98,sat:1.04},
  {t:.45,key:[3.7,3.3,2.65],up:[.22,.37,.58],side:[.13,.21,.20],sideW:[.18,.24,.20],zen:[.035,.15,.55],mid:[.14,.37,.80],hor:[.52,.74,.94],horW:[.66,.82,.94],glow:[1.3,1.2,1.],gl:[1.2,.06],hz:[.30,.46,.58],hzW:[.44,.55,.58],hzd:.018,mist:0,ex:.86,sat:1.04},
  {t:.66,key:[4.0,2.95,1.85],up:[.22,.36,.54],side:[.12,.20,.20],sideW:[.28,.25,.17],zen:[.04,.16,.52],mid:[.20,.42,.74],hor:[.60,.72,.80],horW:[1.1,.92,.68],glow:[1.6,1.1,.65],gl:[1.6,.14],hz:[.30,.43,.52],hzW:[.70,.60,.43],hzd:.020,mist:.02,ex:.92,sat:1.05},
- {t:.82,key:[4.7,2.80,1.18],up:[.12,.27,.50],side:[.045,.130,.195],sideW:[.20,.15,.11],zen:[.035,.15,.42],mid:[.20,.38,.58],hor:[.56,.58,.56],horW:[1.65,.98,.50],glow:[2.0,1.0,.40],gl:[2.2,.26],hz:[.13,.26,.36],hzW:[.62,.43,.26],hzd:.017,mist:.12,ex:1,sat:1.02},
+ {t:.82,key:[4.7,2.80,1.18],up:[.19,.27,.50],side:[.085,.130,.200],sideW:[.20,.15,.11],zen:[.035,.15,.42],mid:[.20,.38,.58],hor:[.56,.58,.56],horW:[1.65,.98,.50],glow:[2.0,1.0,.40],gl:[2.2,.26],hz:[.13,.26,.36],hzW:[.62,.43,.26],hzd:.017,mist:.12,ex:1,sat:1.02},
  {t:.9,key:[3.2,1.10,.50],up:[.15,.20,.44],side:[.055,.09,.19],sideW:[.28,.12,.13],zen:[.035,.075,.27],mid:[.26,.20,.40],hor:[.44,.30,.44],horW:[1.9,.66,.30],glow:[1.9,.6,.22],gl:[1.6,.45],hz:[.15,.17,.30],hzW:[.80,.33,.24],hzd:.028,mist:.55,ex:1.12,sat:1.06},
  {t:.945,key:[.34,.32,.56],up:[.06,.09,.23],side:[.024,.042,.085],sideW:[.09,.055,.075],zen:[.010,.028,.12],mid:[.045,.07,.22],hor:[.11,.12,.27],horW:[.55,.24,.24],glow:[.8,.3,.2],gl:[0,.16],hz:[.055,.08,.17],hzW:[.20,.13,.18],hzd:.024,mist:.7,ex:1.4,sat:1.04},
- {t:.99,key:[.20,.33,.62],up:[.024,.05,.125],side:[.010,.022,.046],sideW:[.012,.024,.05],zen:[.0035,.010,.045],mid:[.010,.026,.085],hor:[.028,.055,.125],horW:[.034,.055,.12],glow:[.1,.15,.3],gl:[0,.02],hz:[.018,.036,.08],hzW:[.022,.040,.085],hzd:.026,mist:.6,ex:1.25,sat:1.05},
- {t:1.56,key:[.20,.33,.62],up:[.024,.05,.125],side:[.010,.022,.046],sideW:[.012,.024,.05],zen:[.0035,.010,.045],mid:[.010,.026,.085],hor:[.028,.055,.125],horW:[.034,.055,.12],glow:[.1,.15,.3],gl:[0,.02],hz:[.018,.036,.08],hzW:[.022,.040,.085],hzd:.026,mist:.6,ex:1.25,sat:1.05}];
-// Rain: no sun to speak of, one broad silver light from above, greens and stones dark and wet (blended over the hour's own mood; at night, dim)
-const RAINY={key:[.50,.55,.58],up:[.50,.60,.66],side:[.15,.21,.22],sideW:[.16,.21,.21],zen:[.34,.40,.45],mid:[.46,.53,.58],hor:[.56,.63,.67],horW:[.62,.66,.67],glow:[.3,.3,.3],gl:[0,.02],hz:[.33,.40,.43],hzW:[.38,.43,.44],hzd:.034,mist:.26,ex:1.06,sat:1.08};
+ {t:.99,key:[.20,.33,.62],up:[.034,.058,.165],side:[.016,.026,.066],sideW:[.022,.028,.070],zen:[.0045,.011,.060],mid:[.015,.030,.115],hor:[.040,.062,.170],horW:[.052,.062,.165],glow:[.14,.15,.34],gl:[0,.03],hz:[.022,.040,.115],hzW:[.032,.044,.120],hzd:.026,mist:.6,ex:1.28,sat:1.12},
+ {t:1.56,key:[.20,.33,.62],up:[.034,.058,.165],side:[.016,.026,.066],sideW:[.022,.028,.070],zen:[.0045,.011,.060],mid:[.015,.030,.115],hor:[.040,.062,.170],horW:[.052,.062,.165],glow:[.14,.15,.34],gl:[0,.03],hz:[.022,.040,.115],hzW:[.032,.044,.120],hzd:.026,mist:.6,ex:1.28,sat:1.12}];
+// Rain: no sun to speak of, one broad pearl light from above, blue toward the wood and rose toward the sun, greens and stones deep and wet (blended over the hour's own mood; at night, dim)
+const RAINY={key:[.72,.62,.66],up:[.42,.57,.78],side:[.14,.20,.29],sideW:[.30,.21,.25],zen:[.22,.32,.54],mid:[.38,.48,.70],hor:[.58,.62,.78],horW:[.95,.74,.72],glow:[.5,.36,.34],gl:[0,.10],hz:[.25,.37,.50],hzW:[.56,.46,.53],hzd:.031,mist:.34,ex:1.08,sat:1.12};
 const mixK=(a,b,k)=>typeof a==='number'?a+(b-a)*k:a.map((v,i)=>v+(b[i]-v)*k);
 function moodAt(t){
   t=((t+.1)%(5/3)+5/3)%(5/3)-.1;let i=MOODS.length-1;while(i&&MOODS[i].t>t)i--;
@@ -6743,9 +6750,9 @@ function lighting(){
   // The sun lingers low before it sets (and after it rises), so dusk and dawn get a long golden hour instead of a sudden drop
   const a=(P.t*1.2-.1)*Math.PI,s0=Math.sin(a),sun=norm([Math.cos(a)*.9,s0>0?s0-.72*s0*(1-s0)*(1-s0):s0,.4]);
   const sy=sun[1],night=1-smooth(-.15,.08,sy),R=W.rain,m=moodAt(P.t);
-  if(R>0){const day=1-night,d=.035+.965*day;for(const n in RAINY){let v=RAINY[n];
+  if(R>0){const day=1-night,d=.125+.875*day,edge=smooth(.5,.12,sy)*day;for(const n in RAINY){let v=RAINY[n];
     if(Array.isArray(v)&&n!=='gl')v=v.map((x,i)=>x*d*(night>0?1-night*[.45,.2,-.35][i]:1));else if(n==='ex')v=mixK(v,1.7,night);
-    m[n]=mixK(m[n],v,R*(n==='key'?.86:.92))}}
+    m[n]=mixK(m[n],v,R*(n==='key'?.86:.92-.34*edge)*(1-.45*night))}}   // (toward evening and at night the hour keeps more of its own colours)
   // The key never comes in flatter than some 8 degrees: the last light of the day still rakes across the moss instead of missing it.
   // Between sun and moon it fades out and in again, so the shadows never swing round while anyone can see them
   const low=(x,y,z)=>norm([x,Math.max(y,.145*Math.hypot(x,z)),z]);
@@ -6754,8 +6761,8 @@ function lighting(){
   const nt=((P.t+.1)%(5/3)+5/3)%(5/3)-.1,moon=norm([-.44-.5*((nt>.5?nt:nt+5/3)-1),.345,.86]);
   const sunUp=sy>-.075,key=sunUp?low(...sun):moon;
   const k=sunUp?smooth(-.075,-.02,sy):smooth(-.075,-.2,sy),col=m.key.map(v=>v*k);
-  const eve=sun[0]<0?smooth(.40,.16,sy):0;   // the lanterns are lit in the late afternoon already, faintly
-  return{sun,key,moon,col,night,mist:m.mist,m,glow:Math.max(smooth(.05,.9,night)*.9+.1*smooth(0,.4,night),.3*eve)};
+  const eve=sun[0]<0?smooth(.40,.16,sy):0;   // the lanterns are lit in the late afternoon already, faintly, and under a rainy sky
+  return{sun,key,moon,col,night,mist:m.mist,m,glow:Math.max(smooth(.05,.9,night)*.9+.1*smooth(0,.4,night),.3*eve,.34*R)};
 }
 // ---- Lamps ----
 // Anything that glows can light its surroundings: addLamp(x,y,z,power,when) once, from anywhere (doing it again at the same spot replaces it, so
@@ -7393,7 +7400,7 @@ function frame(now){
   if(aoOn)fullscreen(progs.ssao,{uDepth:{tex:sc.d,unit:0},uProj:[t*asp,t],uTexel:[1/sc.w,1/sc.h],uFrame:TAA.n+1,uTaps:Q.pcss?6:4},RT.ao);
   fullscreen(progs.comp,{uAO:tex(aoOn?RT.ao:SIM.zero,6),uAOOn:aoOn,uLum:tex(LUMT.a,5),uScene:tex(sc,0),uB1:tex(RT.a1,1),uB2:tex(RT.a2,2),uB3:tex(RT.a3,3),uB4:tex(RT.a4,10),uThresh:BT,uAirT:tex(airOn?RT.air:SIM.zero,4),uDepth:tex(airOn||aoOn?{t:sc.d}:SIM.zero,7),uAirOn:airOn,uExp:EX,uSat:L.m.sat,uBloom:P.b,uHdr:FMT.hdr,uTime:time,uRain:W.rain,uAsp:asp,uNight:L.night},RT.ldr);
   // Rain streaks catch the sky's grey light: pale by day, dim by night
-  const rainU={uRain:W.rain,uRainL:mix(.8,.2,L.night),uRainRes:[cv.width,cv.height]};
+  const rainU={uRain:W.rain,uRainL:mix(.8,.34,L.night),uRainRes:[cv.width,cv.height]};
   if(TAA.on){
     const rp=TAA.prev?mul(TAA.prev,inv4(VP)):VP;
     fullscreen(progs.taa,{uCur:tex(RT.ldr,0),uHist:tex(RT.h0,1),uDepth:{tex:sc.d,unit:2},uReproj:rp,uTexel:[1/sc.w,1/sc.h],uJit:jit,uFirst:TAA.first||!TAA.prev?1:0},RT.h1);
