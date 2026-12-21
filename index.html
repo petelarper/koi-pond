@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Koi pond</title>
-<meta name="claude:search" content="A real-time 3D WebGL2 koi pond game set in a small Japanese garden, drawn with custom GLSL shaders: an interactive rippling water surface with refraction, caustics and reflections, swimming koi, lily pads, a stone lantern, maple and cherry trees, raked gravel, soft shadows, bloom and filmic tone mapping. Walk the garden in first person with a touch joystick or WASD, throw food onto the water, feed hungry koi so they grow, and keep the water clear before night falls. Swaying grass, real water reflections and sun shafts. A relaxing fish-feeding game and graphics tech demo.">
+<meta name="claude:search" content="A calm, real-time 3D WebGL2 Japanese garden to wander in first person, drawn with custom GLSL shaders: a rippling koi pond with refraction, caustics and reflections, swimming koi, lily pads, a stone lantern, maple and cherry trees, raked gravel, soft shadows, bloom and filmic tone mapping. Walk with a touch joystick or WASD and use what you find: tip the bamboo fountain, light the stone lantern, shake the cherry tree, set paper lanterns afloat, feed the koi by hand and skip stones. A short journal of eight moments to discover. A relaxing garden game and graphics tech demo.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -12,22 +12,29 @@
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0;background:#07090a;color:var(--ink);font:16px/1.45 Outfit,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-header{position:fixed;top:0;left:0;right:76px;padding:max(14px,env(safe-area-inset-top)) 0 0 max(16px,env(safe-area-inset-left));pointer-events:none;text-shadow:0 1px 10px rgba(0,0,0,.7)}
-h1{font:600 clamp(28px,5vw,44px)/1.05 'Shippori Mincho',Georgia,serif;margin:0;transition:opacity .4s}
-body.playing h1{opacity:0;height:0;overflow:hidden}
-#hud{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;transition:opacity .4s}
-body.playing #hud{margin-top:0}
-body:not(.playing) #hud{opacity:0}
-#hud>span{display:inline-flex;align-items:center;gap:6px;background:var(--chip);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:14px;font-variant-numeric:tabular-nums;text-shadow:none;box-shadow:0 2px 10px rgba(0,0,0,.25)}
-#hud svg{width:15px;height:15px;flex:none;opacity:.85}
-#food b{color:var(--acc);letter-spacing:1px;font-size:12px}
-#hud em{font-style:normal}
 details details>summary{list-style:none;justify-content:space-between}
 details details>summary::-webkit-details-marker{display:none}
 details details>summary::after{content:'';width:7px;height:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s;margin-right:6px}
 details details[open]>summary::after{transform:rotate(225deg)}
-#clock.low{color:var(--warn)}
-#clock.paused{color:var(--dim)}
+#jnl{position:fixed;left:max(12px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));width:min(300px,calc(100vw - 120px));max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:0 14px 10px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+#jnl:not([open]){width:auto;padding:0;border-radius:999px;background:var(--chip);box-shadow:0 2px 10px rgba(0,0,0,.25)}
+#jnl>summary{list-style:none;min-height:44px;padding:0 14px 0 12px;gap:8px;font-size:14px;color:var(--ink);font-variant-numeric:tabular-nums;transition:color .3s}
+#jnl>summary::-webkit-details-marker{display:none}
+#jnl>summary svg{width:17px;height:17px;opacity:.85}
+#jnl[open]>summary{border-bottom:1px solid var(--line);margin:0 -14px 4px;padding:0 14px}
+#jnl.all>summary,#jnl.flash>summary{color:var(--good)}
+body:not(.playing) #jnl{visibility:hidden}
+#jlist{list-style:none;margin:0;padding:0}
+#jlist li{display:grid;grid-template-columns:20px 1fr;gap:0 8px;padding:6px 0;font-size:14px}
+#jlist li+li{border-top:1px solid rgba(255,255,255,.06)}
+#jlist i{grid-row:span 2;width:16px;height:16px;margin-top:2px;border:1.5px solid rgba(255,255,255,.35);border-radius:50%;position:relative}
+#jlist .got i{background:var(--good);border-color:var(--good)}
+#jlist .got i::after{content:'';position:absolute;left:4.5px;top:1.5px;width:4px;height:8px;border:solid #10200f;border-width:0 1.8px 1.8px 0;transform:rotate(45deg)}
+#jlist small{color:var(--dim);font-size:13px;line-height:1.35}
+#jlist li:not(.got) b{font-weight:400;color:var(--dim)}
+#prompt{position:fixed;left:50%;width:max-content;max-width:calc(100vw - 24px);bottom:max(26px,calc(env(safe-area-inset-bottom) + 14px));transform:translate(-50%,6px);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:15px;pointer-events:none;opacity:0;transition:opacity .25s,transform .25s;text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+#prompt.on{opacity:1;transform:translate(-50%,0)}
+#prompt kbd{margin:0 3px 0 0}
 #panel{position:fixed;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));width:min(330px,calc(100vw - 24px));max-height:calc(100dvh - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));overflow:auto;overscroll-behavior:contain;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:0 14px 14px;box-shadow:0 8px 30px rgba(0,0,0,.4)}
 #panel:not([open]){width:auto;padding:0;border-radius:999px;background:var(--chip)}
 #panel>summary{list-style:none;min-height:44px;padding:0 6px 0 12px;gap:8px;font-size:14px;color:var(--ink);justify-content:space-between}
@@ -45,7 +52,6 @@ details details[open]>summary::after{transform:rotate(225deg)}
 .sec>.q span{text-transform:none;letter-spacing:0;font-size:12px}
 .seg{display:flex;gap:2px;padding:3px;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:12px}
 .seg button{border:0;background:none;border-radius:9px;min-height:42px}
-body.playing #presets,body.playing #tLabel{opacity:.4;pointer-events:none}
 .seg button:hover{background:rgba(255,255,255,.08)}
 #stick{position:fixed;left:max(28px,env(safe-area-inset-left));bottom:max(110px,calc(env(safe-area-inset-bottom) + 96px));width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:2px solid rgba(255,255,255,.3);background:rgba(0,0,0,.16);pointer-events:none;opacity:.45;transform:translate(60px,60px);transition:opacity .3s}
 body:not(.playing) #stick{visibility:hidden}
@@ -73,51 +79,46 @@ input[type=range]{width:100%;accent-color:var(--acc);height:28px}
 .keys{font-size:14px;color:var(--dim);margin:0 0 10px}
 kbd{display:inline-block;min-width:1.7em;padding:1px 6px;margin:0 1px;border:1px solid var(--line);border-bottom-width:2px;border-radius:6px;background:rgba(255,255,255,.06);font:600 12px/1.5 Outfit,system-ui,sans-serif;color:var(--ink);text-align:center}
 .card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(380px,calc(100vw - 32px));background:rgba(16,14,12,.88);border:1px solid var(--line);border-radius:20px;padding:22px 22px 18px;box-shadow:0 12px 40px rgba(0,0,0,.45)}
-.card h2{font:600 30px/1.1 'Shippori Mincho',Georgia,serif;margin:0 0 8px}
+.card h1,.card h2{font:600 30px/1.1 'Shippori Mincho',Georgia,serif;margin:0 0 8px}
 .card p{margin:0 0 10px;color:var(--dim)}
 .card p.lead{color:var(--ink)}
-.card .stats{display:grid;grid-template-columns:1fr auto;gap:6px 12px;margin:6px 0 12px;font-size:17px}
-.card .stats b{font-variant-numeric:tabular-nums;justify-self:end}
-.card .stats .rule{grid-column:1/-1;border-top:1px solid var(--line);margin-top:4px}
-.card .stats .score{font-size:22px}
 .small{font-size:14px}
 [hidden]{display:none!important}
-#toast{position:fixed;left:50%;top:max(84px,calc(env(safe-area-inset-top) + 74px));transform:translate(-50%,-6px);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:15px;pointer-events:none;transition:opacity .4s,transform .4s;opacity:0;max-width:calc(100vw - 32px);text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.35)}
+#toast{position:fixed;left:50%;top:max(66px,calc(env(safe-area-inset-top) + 56px));width:max-content;transform:translate(-50%,-6px);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:15px;pointer-events:none;transition:opacity .4s,transform .4s;opacity:0;max-width:calc(100vw - 32px);text-align:center;box-shadow:0 4px 16px rgba(0,0,0,.35)}
 #toast.on{transform:translate(-50%,0)}
+#jnl[open]~#toast,#jnl[open]~#prompt{opacity:0!important}
+@media(min-width:900px){#toast{top:max(15px,env(safe-area-inset-top))}}
 #err{position:fixed;inset:0;display:none;place-items:center;padding:24px;text-align:center;background:#07090a}
 @media(max-width:600px){
   .card{top:auto;bottom:max(16px,env(safe-area-inset-bottom));transform:translateX(-50%)}
-  header{right:118px}
   #panel>summary .lbl span{display:none}
   #panel:not([open])>summary{padding:0 10px}
-  #hud>span{padding:4px 10px;font-size:13px}
   #panel[open]{left:max(12px,env(safe-area-inset-left));width:auto}
-  #food .t{display:none}
+  #prompt{bottom:max(18px,calc(env(safe-area-inset-bottom) + 8px))}
 }
-@media(prefers-reduced-motion:reduce){#toast,h1,#hud,#stick{transition:none}}
+@media(prefers-reduced-motion:reduce){#toast,#prompt,#stick{transition:none}}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<header>
-  <h1>Koi pond</h1>
-  <div id="hud"><span id="clock" title="Time until night"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="8" cy="8" r="6.2"/><path d="M8 4.5V8l2.4 1.6"/></svg><em>2:30</em></span><span id="gain" title="Weight your koi have gained"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M2 8c2.2-3 6-4 9-1.6L14 4v8l-3-2.4C8 12 4.2 11 2 8z"/></svg><em>+0.00 kg</em></span><span id="food" title="Food in hand"><span class="t">Food</span><b></b></span><span id="clear" title="How clear the water is"><svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5C6 4.4 3.8 7 3.8 9.6a4.2 4.2 0 0 0 8.4 0C12.2 7 10 4.4 8 1.5z"/></svg><em>100%</em></span></div>
-</header>
+<details id="jnl">
+  <summary><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M8 3.5C6.5 2.4 4.4 2 2 2.2v10c2.4-.2 4.5.2 6 1.3 1.5-1.1 3.6-1.5 6-1.3v-10c-2.4-.2-4.5.2-6 1.3zM8 3.5v10"/></svg><span id="jcount">Moments 0/8</span></summary>
+  <ul id="jlist"></ul>
+</details>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="prompt" aria-live="polite"></div>
 
 <div class="card" id="start">
-  <h2>Feed the koi</h2>
-  <p class="lead">Throw food to hungry koi and grow them as much as you can before night falls. Food they miss sinks and clouds the water.</p>
-  <p class="keys" id="howto">Left thumb walks, right thumb looks around. Tap the water to throw food.</p>
-  <p class="small">A golden koi visits once your pond gains 2 kg, and a passing shower makes everyone hungrier. Turn the sound on for the full effect.</p>
-  <p class="small" id="bestline" hidden></p>
-  <div class="row"><button class="go" id="play">Start feeding</button></div>
+  <h1>Koi pond</h1>
+  <p class="lead">A quiet garden to wander. Find all eight moments.</p>
+  <p class="keys" id="howto">Left thumb walks, drag to look around. Tap things to use them.</p>
+  <p class="small" id="jline" hidden></p>
+  <div class="row"><button class="go" id="play">Enter</button></div>
 </div>
-<div class="card" id="end" hidden>
-  <h2>Night falls</h2>
-  <div class="stats"><span>Weight gained</span><b id="rGain"></b><span>Water clarity</span><b id="rClear"></b><span>Biggest koi</span><b id="rBig"></b><i class="rule"></i><span class="score">Score</span><b class="score" id="rScore"></b></div>
-  <p class="small" id="rBest"></p>
-  <div class="row"><button class="go" id="again">Play again</button></div>
+<div class="card" id="done" hidden>
+  <h2>The garden is yours</h2>
+  <p class="lead">You found all eight moments. Stay as long as you like.</p>
+  <div class="row"><button class="go" id="keep">Keep wandering</button></div>
 </div>
 
 <div id="stick" hidden><div id="knob"></div></div>
@@ -125,7 +126,7 @@ kbd{display:inline-block;min-width:1.7em;padding:1px 6px;margin:0 1px;border:1px
 <details id="panel">
   <summary><span class="lbl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg><span>Settings</span></span><span id="fps" title="Frame rate and drawing size">– fps</span><span class="x" aria-hidden="true">×</span></summary>
   <div class="sec">
-    <p class="q">Time of day <span id="thint"></span></p>
+    <p class="q">Time of day</p>
     <div class="seg" id="presets"><button data-t="0.13">Dawn</button><button data-t="0.45">Noon</button><button data-t="0.87">Dusk</button><button data-t="1">Night</button></div>
     <label id="tLabel">Sun<input id="t" type="range" min="0" max="1" step="0.005"></label>
   </div>
@@ -142,6 +143,7 @@ kbd{display:inline-block;min-width:1.7em;padding:1px 6px;margin:0 1px;border:1px
     <label>Haze<input id="f" type="range" min="0" max="1.5" step="0.01"></label>
     <button class="quiet" id="resetLook">Reset look</button>
   </details>
+  <button class="quiet" id="resetJ">Reset journal</button>
 </details>
 <div id="err"></div>
 
@@ -344,7 +346,7 @@ vec3 lanternLight(vec3 p, vec3 n){
   if(uLan[0].w > .01 && abs(p.x) < 5. && abs(p.z) < 4.5 && p.y < .9){
     for(int i = 0; i < 5; i++){
       vec3 Lf = uLan[i].xyz + vec3(0., .03, 0.) - p; float e2 = dot(Lf, Lf);
-      c += vec3(1.,.5,.16)*(max(dot(n, Lf*inversesqrt(e2)), 0.)*.8 + .2)*uLan[i].w*uGlow*2.2/(1. + e2*12.);
+      c += vec3(1.,.5,.16)*(max(dot(n, Lf*inversesqrt(e2)), 0.)*.8 + .2)*uLan[i].w*2.2/(1. + e2*12.);
     }
   }
   return c;
@@ -1099,12 +1101,21 @@ out vec4 o; void main(){ o = vec4(0); }`;
 // bending more the higher up it is (quadratic, like a cantilever), with a little sideways circling. y is the height the
 // offset is worked out at: a clump's centre (so the clump moves as one piece) or a point on the bark (so trunks bend from the foot);
 // g comes back as the gust's strength, for the smaller motions that ride on it.
+// uShake: a tree being shaken by hand (xy its trunk, zw how far its crown is pushed, per metre of height squared);
+// the loop runs only while one is
 const TREE_WIND = `
+uniform vec4 uShake;
 vec2 treeWind(vec3 c, float y, out float g){
   float hb = clamp(y - .2 - 1.4*smoothstep(9., 16., length(c.xz)), 0., 3.5);
   g = .55 + .45*sin(uTime*.85 + c.x*.3 + c.z*.2) + .2*sin(uTime*2.1 + c.x*.45 - c.z*.35);
   float side = .3*sin(uTime*1.3 + c.z*.4 - c.x*.25 + 1.7);
-  return (vec2(.75, -.45)*g + vec2(.45, .75)*side)*uWindAmt*.011*hb*hb;
+  vec2 w = (vec2(.75, -.45)*g + vec2(.45, .75)*side)*uWindAmt*.011*hb*hb;
+  for(int s_ = 0; s_ < (dot(uShake.zw, uShake.zw) > 1e-10 ? 1 : 0); s_++){
+    // each clump also shivers on its own, a beat out of step with the limb it hangs from
+    float f = 1. - smoothstep(2.4, 3.2, length(c.xz - uShake.xy)), m = length(uShake.zw);
+    w += (uShake.zw + vec2(sin(uTime*17. + c.x*9.1 + c.y*5.), cos(uTime*15. + c.z*8.3 + c.y*3.))*m*.45)*hb*hb*f;
+  }
+  return w;
 }`;
 // Neighbouring leaf clumps never quite match: maples run from crimson to orange, green crowns from fresh yellow-green to
 // older blue-green, each a little lighter or darker; cherry blossom only drifts slightly pinker or whiter. cv is a 0..1 hash of
@@ -1202,7 +1213,9 @@ void main(){
     col = paper*side;
     if(q.y > .97) col = vec3(1., .6, .25)*5.*flick*smoothstep(.75, .2, length(q.xz));   // looking in through the open top at the candle
     if(q.y < -.6) col = vec3(.035, .022, .014) + vec3(.5, .25, .08)*.15;               // dark lacquered base
-    col = mix(col, vec3(.04, .025, .015), frame*.9)*uGlow;
+    // its candle's brightness rides in the kind (10 + .4 x glow); by day the sun and sky light the paper as well
+    vec3 day = mix(vec3(.86,.8,.66), vec3(.05,.035,.02), max(frame*.9, step(q.y, -.6)))*uLightCol*(max(dot(n, uLightDir), 0.)*.75 + .2);
+    col = mix(col, vec3(.04, .025, .015), frame*.9)*(k - 10.)*2.5 + day;
   } else {
     // A flying water droplet: sky and sun mirrored on a tiny lens, with the scene's colour bent through it
     vec3 v = normalize(uCamPos - vP);
@@ -2871,14 +2884,14 @@ void main(){
     vec3 lc = L4.xyz; vec2 dd = vP.xz - lc.xz; float d2 = dot(dd, dd); haze += L4.w*exp(-d2*5.);
     vec3 ld = lc - vP; float dl = length(ld), cs = dot(r, ld/dl), rr = .06/dl;
     float img = smoothstep(rr*rr*1.2, rr*rr*.2, 1. - cs);
-    col += vec3(1., .48, .15)*L4.w*uGlow*(exp(-d2*45.)*.55 + img*3.5 + pow(max(cs, 0.), 900.)*1.2);
+    col += vec3(1., .48, .15)*L4.w*(exp(-d2*45.)*.55 + img*3.5 + pow(max(cs, 0.), 900.)*1.2);
   }
   // Wisps of mist hugging the water at dawn and dusk, thicker at grazing angles, drifting slowly
   if(uMist > .02){
     vec2 mp = p*.45 + vec2(t*.05, t*.02);
     float wisp = smoothstep(.35, .85, noise(mp + noise(mp*2.3 + t*.03)*.8)*.75 + noise(mp*4.1 - t*.04)*.25);
     float path = min(1./(abs(v.y) + .15), 4.)*.25;
-    vec3 mcol = skyBase(normalize(vec3(v.x, .05, v.z)))*.9 + uLightCol*pow(max(dot(v, uLightDir), 0.), 4.)*.25 + vec3(1., .5, .16)*haze*uGlow*.5;
+    vec3 mcol = skyBase(normalize(vec3(v.x, .05, v.z)))*.9 + uLightCol*pow(max(dot(v, uLightDir), 0.), 4.)*.25 + vec3(1., .5, .16)*haze*.5;
     col = mix(col, mcol, clamp(uMist*wisp*path*.8, 0., .75));
   }
   o = vec4(applyFog(col, vP)*uHdr, 1);
@@ -3991,7 +4004,7 @@ function buildBlobs(){
 // State
 // =====================================================================
 const mobile=matchMedia('(pointer:coarse)').matches;
-const P={t:.78,w:.7,b:.95,e:1.05,f:.5,r:false,s:true,q:mobile?'med':'high',best:0};
+const P={t:.78,w:.7,b:.95,e:1.05,f:.5,r:false,s:true,q:mobile?'med':'high',found:[]};
 const LOOK0={w:P.w,b:P.b,e:P.e,f:P.f};
 const QUALITY={low:{pr:.65,res:140,sh:1024,sim:128,grass:80,gr:6.5,refl:false,shafts:false,leaf:.28,taa:false,shEvery:2},
   med:{pr:Math.min(devicePixelRatio,1.3),res:200,sh:2048,sim:192,grass:140,gr:9,refl:true,reflLite:true,shafts:true,leaf:.4,taa:true,shEvery:2},
@@ -4005,7 +4018,7 @@ const EYE=1.45,WALK=1.5,REACH=11;
 let colliders=[],clumps=[];
 const G={state:'intro',time:150,food:6,foodT:0,clarity:1,koi:[],pellets:[],gained:0,golden:false,cloudyWarned:false,shower:90};
 const W={rain:0,wet:0,acc:0,said:false};
-const MAX_SPLASH=96,MAX_KOI=12,MAX_PELLETS=30,FIREFLIES=48,LANTERNS=5,PETALS=40,FLOATERS=10,STRIDERS=6;
+const MAX_SPLASH=96,MAX_KOI=12,MAX_PELLETS=30,FIREFLIES=48,LANTERNS=5,PETALS=40,BURST=120,FLOATERS=10,STRIDERS=6;
 let progs,meshes={},RT={},SHADOW={},SIM={},time=0,last=0,idle=0,autoDropped=false,slowN=0,fpsFrames=0,fpsT=0,startT=0,simAcc=0;
 let SKYLUT=null,SKYSUN=null,TAA={on:false,first:1,n:0,prev:null},SHISHI=null,trail=new Float32Array(24),striders=[],stridU=new Float32Array(24),irises=[],splash=[],birds={on:false,t:20,list:[]},floaters=[],flies=[],DYN={s:1,good:0,t:0},AO=null,LUMT=null,lastView=null,drops=[],petals=[],lilies=[],fireflies=[],lanterns=[],lanU=new Float32Array(20);
 
@@ -4219,7 +4232,7 @@ function init(){
   {const sg=shishiGeometry();meshes.shS=mesh([[0,3,sg.S.pos],[1,3,sg.S.nor],[2,1,sg.S.mat],[3,3,sg.S.t]]);meshes.shSN=sg.S.pos.length/3;
    meshes.shR=mesh([[0,3,sg.R.pos],[1,3,sg.R.nor],[2,1,sg.R.mat],[3,3,sg.R.t]]);meshes.shRN=sg.R.pos.length/3}
   {const fg=fallGeometry();meshes.fall=mesh([[0,3,fg.pos],[1,3,fg.nor],[2,2,fg.uv],[3,2,fg.k]],fg.idx)}
-  const n=10+PETALS+FLOATERS+STRIDERS;
+  const n=10+PETALS+BURST+FLOATERS+STRIDERS;
   meshes.flat=mesh([[0,3,dsc.pos],[3,4,new Float32Array(n*4),1,1],[4,4,new Float32Array(n*4),1,1]],dsc.idx);
   const[x0,z0,sx,sz]=SIM_BOX;
   meshes.water=mesh([[0,2,new Float32Array([x0,z0,x0+sx,z0,x0,z0+sz,x0+sx,z0+sz])]],new Uint32Array([0,1,2,2,1,3]));
@@ -4355,7 +4368,7 @@ function updateFireflies(dt){
   const mean=Math.atan2(sy,sx)/6.283;
   for(const f of fireflies){
     let d=mean-f.p;d-=Math.round(d);f.p+=dt/f.per+d*(f.sit?.03:.12)*dt;f.p-=Math.floor(f.p);
-    if(f.sit)continue;
+    if(f.sit||f.own)continue;
     f.hd+=(Math.sin(time*.5+f.s*3)*.7+Math.sin(time*1.37+f.s*11)*.45)*dt;
     if(Math.hypot(f.x,f.z*1.1)>5.5){let e=Math.atan2(-f.z,-f.x)-f.hd;e=Math.atan2(Math.sin(e),Math.cos(e));f.hd+=e*dt*.8}
     const v=.22+.1*Math.sin(time*.7+f.s*5);f.x+=Math.cos(f.hd)*v*dt;f.z+=Math.sin(f.hd)*v*dt;
@@ -4395,30 +4408,19 @@ function updateButterflies(dt){
 }
 function update(dt){
   updateFlies(dt);updateButterflies(dt);updateFireflies(dt);updateFloaters(dt);updateStriders(dt);updateShishi(dt);updateFall(dt);updateBirds(dt);updateSplash(dt);
-  // Game clock and food supply
-  if(G.state==='play'&&!paused()){
-    G.time-=dt;P.t=Math.min(1,P.t+dt*.45/150);
-    G.foodT+=dt;if(G.foodT>1.4){G.foodT=0;G.food=Math.min(6,G.food+1)}
-    if(!G.golden&&G.gained>=2){G.golden=true;const k=makeKoi(5,2.6);G.koi.push(k);toast('A golden koi has joined your pond')}
-    if(G.time<=0)endGame();
-  }
-  G.clarity=Math.min(1,G.clarity+dt*.006);
-
-  // Weather: a shower rolls through each round, or rain stays on from the panel
-  const showering=G.state==='play'&&G.time<G.shower&&G.time>G.shower-24;
-  if(showering&&!W.said){W.said=true;toast('A shower rolls in, and the koi get hungry')}
-  W.rain+=((P.r||showering?1:0)-W.rain)*Math.min(1,dt*.35);
+  actUpdate(dt);
+  // Weather: rain comes and goes from the panel
+  W.rain+=((P.r?1:0)-W.rain)*Math.min(1,dt*.35);
   W.wet=Math.max(W.rain,W.wet-dt*.022);   // the ground soaks up as the rain builds and takes most of a minute to dry
   if(W.rain>.02&&SIM.on){W.acc+=W.rain*70*dt;
     while(W.acc>=1){W.acc--;const x=SIM_BOX[0]+rand()*SIM_BOX[2],z=SIM_BOX[1]+rand()*SIM_BOX[3];if(pondSD(x,z)<-.05)addDrop(x,z,.03,.05+rand()*.05)}}
 
-  // Pellets: fall, float, then sink and cloud the water if nobody eats them
+  // Pellets: fall, float, then sink if nobody eats them
   for(let i=G.pellets.length-1;i>=0;i--){const p=G.pellets[i];
     if(p.falling){p.vy-=9.8*dt;p.y+=p.vy*dt;p.x+=(p.vx||0)*dt;p.z+=(p.vz||0)*dt;if(p.y<=0){p.y=0;p.falling=false;addDrop(p.x,p.z,.07,.35);spawnSplash(p.x,p.z,5,.9);plop(420+rand()*120,1300+rand()*300,.13,.22)}continue}
     p.age+=dt;p.x+=Math.sin(time*.3+i)*.01*dt;
     if(p.age>11)p.sink=true;
-    if(p.sink){p.y-=.12*dt;if(p.y<groundH(p.x,p.z)+.03){G.pellets.splice(i,1);G.clarity=Math.max(.3,G.clarity-.05);
-      if(G.clarity<.6&&!G.cloudyWarned){G.cloudyWarned=true;toast('Uneaten food is clouding the water')}}}
+    if(p.sink){p.y-=.12*dt;if(p.y<groundH(p.x,p.z)+.03)G.pellets.splice(i,1)}
     else p.y=.006+Math.sin(time*2+i)*.004;
   }
 
@@ -4434,7 +4436,7 @@ function update(dt){
     if(tgt){want=Math.atan2(tgt.z-f.z,tgt.x-f.x);speed=.5+.15*Math.min(1,best);f.ty=-.07;
       if(best<.06+L*.18&&f.y>-.2){
         const gain=f.pat===5?.24:.08;f.w+=gain;f.sat=Math.min(1.2,f.sat+.3);G.pellets.splice(G.pellets.indexOf(tgt),1);
-        if(G.state==='play')G.gained+=gain;addDrop(tgt.x,tgt.z,.06,.22);spawnSplash(tgt.x,tgt.z,9,1.1);plop(240+rand()*60,110,.1,.32)}}
+        addDrop(tgt.x,tgt.z,.06,.22);spawnSplash(tgt.x,tgt.z,9,1.1);plop(240+rand()*60,110,.1,.32)}}
     else if(beg&&f.sat<1.1&&Math.hypot(beg.x-f.x,beg.z-f.z)<5){const d=Math.hypot(beg.x-f.x,beg.z-f.z);
       want=d>.35?Math.atan2(beg.z-f.z,beg.x-f.x):f.h+Math.sin(time*.7+f.seed*9)*.8;speed=d>.35?.22+.1*Math.min(1,d/3):.06;f.ty=d<1.2?-.05:f.depth}
     else{f.wT-=dt;if(f.wT<=0){f.wT=2+rand()*4;f.wh=f.h+(rand()-.5)*2.2;
@@ -4620,7 +4622,7 @@ function fullscreen(pr,uni,rt){
 const put4=(a,i,x,y,z,w)=>{i*=4;a[i]=x;a[i+1]=y;a[i+2]=z;a[i+3]=w};
 let DB=null;
 function fillDynamic(L){
-  if(!DB){const n=MAX_PELLETS+FIREFLIES+LANTERNS+10+MAX_SPLASH,nf=10+PETALS+FLOATERS+STRIDERS,F=k=>new Float32Array(k*4);
+  if(!DB){const n=MAX_PELLETS+FIREFLIES+LANTERNS+10+MAX_SPLASH,nf=10+PETALS+BURST+FLOATERS+STRIDERS,F=k=>new Float32Array(k*4);
     DB={kA:F(MAX_KOI),kB:F(MAX_KOI),dA:F(n),dB:F(n),bA:F(4),bB:new Float32Array([.17,.3,.17,0, .1,.12,.1,0, .14,.45,.14,0, .26,.12,.26,0]),wA:F(28),wB:F(28),yA:F(24),yB:F(24),yC:F(24),gA:F(FIREFLIES),gB:F(FIREFLIES),gC:F(FIREFLIES),fA:F(nf),fB:F(nf)}}
   // Koi instances
   const{kA,kB}=DB,nk=Math.min(MAX_KOI,G.koi.length);
@@ -4629,9 +4631,13 @@ function fillDynamic(L){
   // Pellets
   const n=MAX_PELLETS+FIREFLIES+LANTERNS+10+MAX_SPLASH,{dA,dB}=DB;let j=0;
   for(let i=0,np=Math.min(MAX_PELLETS,G.pellets.length);i<np;i++){const p=G.pellets[i];put4(dA,j,p.x,p.y,p.z,7);put4(dB,j,.035,.03,.035,p.age);j++}
-  {const lf=L.night>.15?Math.min(1,(L.night-.15)/.4):0;
-    for(let i=0;i<lanterns.length;i++){const l=lanterns[i];put4(lanU,i,l.x,.062,l.z,lf)}
-    for(const l of lanterns){const s=lf>0?1:0,bob=Math.sin(time*1.1+l.s)*.006;put4(dA,j,l.x,.062+bob,l.z,10);put4(dB,j,.06*s,.07*s,.06*s,l.hue*.999);j++}}
+  {const lf=L.night>.15?Math.min(1,(L.night-.15)/.4):0,gN=L.glowN??L.glow;let u=0;lanU.fill(0);
+    for(let i=lanterns.length-1;i>=0&&u<5;i--){const l=lanterns[i];if(l.user&&l.g>.01)put4(lanU,u++,l.x,.062,l.z,l.g)}
+    for(const l of lanterns)if(!l.user&&u<5&&lf>0)put4(lanU,u++,l.x,.062,l.z,lf*gN);
+    for(const l of lanterns){const s=l.user?l.sc:lf>0?1:0,bob=Math.sin(time*1.1+l.s)*.006;
+      put4(dA,j,l.x,(l.user?l.y:.062)+bob,l.z,10+.4*clamp(l.user?l.g:gN,0,1));put4(dB,j,.06*s,.07*s,.06*s,l.hue*.999);j++}}
+  // Pebbles skipping across the pond
+  for(const p of ACTS.stones){put4(dA,j,p.x,p.y,p.z,0);put4(dB,j,.024,.012,.019,p.sd);j++}
   for(const d of splash){if(j>=n)break;const r=d.r;put4(dA,j,d.x,d.y,d.z,9);put4(dB,j,r,r*(1+Math.min(1.5,Math.abs(d.vy)*.4)),r,0);j++}
   if(SHISHI&&j<n-2){const S=SHISHI,top=S.W(-.5,.885,0),c=Math.cos(S.th),sn=Math.sin(S.th),oy=.55+(-.43)*sn,ox=-.1+(-.43)*c,lo=S.W(ox,oy+.04,0);
     const len=Math.max(.02,top[1]-lo[1]);put4(dA,j,(top[0]+lo[0])/2,(top[1]+lo[1])/2,(top[2]+lo[2])/2,9);put4(dB,j,.006,len/2,.006,0);j++;
@@ -4656,7 +4662,7 @@ function fillDynamic(L){
   if(L.night<.5&&W.rain<.4)for(let i=0;i<STRIDERS;i++){const t=striders[i];if(!t)continue;put4(yA,nd,t.x,0,t.z,t.yaw);put4(yB,nd,i*.13,0,0,3);put4(yC,nd,0,0,0,1);nd++}
   upload(meshes.fly,3,yA);upload(meshes.fly,4,yB);upload(meshes.fly,5,yC);meshes.flyN=nd;
   {const{gA,gB,gC}=DB,ff=L.night>.3?(L.night-.3)/.7:0;let ng=0;
-   if(ff>0)for(const f of fireflies){if(f.x===undefined)continue;const g=(f.sit?.1+.5*ffGlow(f.p):.06+.94*ffGlow(f.p))*ff;
+   if(ff>0||ACTS.ffOwn)for(const f of fireflies){if(f.x===undefined)continue;const g=f.own?ffOwnGlow(f,ff):(f.sit?.1+.5*ffGlow(f.p):.06+.94*ffGlow(f.p))*ff;if(g<=0)continue;
      put4(gA,ng,f.x,f.y,f.z,f.hd);put4(gB,ng,f.s,g,f.sit?0:.15,6);put4(gC,ng,0,0,0,1);ng++}
    upload(meshes.glow,3,gA);upload(meshes.glow,4,gB);upload(meshes.glow,5,gC);meshes.glowN=ng}
   upload(meshes.flower,3,wA);upload(meshes.flower,4,wB);meshes.flowerN=nf;meshes.flowerClose=smooth(.3,.85,L.night);
@@ -5069,12 +5075,12 @@ function frame(now){
   let VPj=VP,jit=[0,0];
   if(TAA.on){TAA.n=(TAA.n+1)%8;jit=[(halton(TAA.n+1,2)-.5)*2/cv.width,(halton(TAA.n+1,3)-.5)*2/cv.height];
     VPj=new Float32Array(VP);for(let c=0;c<4;c++){VPj[c*4]+=jit[0]*VP[c*4+3];VPj[c*4+1]+=jit[1]*VP[c*4+3]}}
-  const L=lighting();
+  const L=lighting();L.glowN=L.glow;ACTS.gN=L.glow;ACTS.night=L.night;ACTS.sy=L.sun[1];if(ACTS.lamp)L.glow=ACTS.lampK;
   const lv=lookAt([L.key[0]*40,L.key[1]*40,L.key[2]*40],[0,0,0],Math.abs(L.key[1])>.99?[0,0,1]:[0,1,0]);
   // The sun's matrix for this frame's shadow lookups: the one the finished cache was drawn with (see shadowBegin)
   const lightVP=shadowBegin(mul(ortho(15,1,90),lv.m),L.key);
   const lan=[LANTERN[0],LANTERN[1]+.78,LANTERN[2]];
-  const common={uClip:0,uTime:time,uSunDir:L.sun,uLightDir:L.key,uLightCol:L.col,uCamPos:eye,uFog:P.f,uHdr:FMT.hdr,uGlow:L.glow,uClarity:G.clarity,uLantern:lan,uLightVP:lightVP,uRain:W.rain,uFallZ:FALL.z,uPcss:QUALITY[P.q].pcss&&SHADOW.raw?1:0,uFrame:TAA.on?TAA.n+1:0,uSkyOn:SKYLUT?1:0,uSkyLut:{tex:SKYLUT?SKYLUT.t:SIM.zero.t,unit:9},uMatA:{tex:MAT.a,unit:6,arr:1},uMatB:{tex:MAT.b,unit:7,arr:1},uAO:{tex:AO.t,unit:4},uMist:L.mist,uStrid:stridU,uLan:lanU};
+  const common={uClip:0,uTime:time,uSunDir:L.sun,uLightDir:L.key,uLightCol:L.col,uCamPos:eye,uFog:P.f,uHdr:FMT.hdr,uGlow:L.glow,uClarity:G.clarity,uLantern:lan,uLightVP:lightVP,uRain:W.rain,uShake:ACTS.shakeU,uFallZ:FALL.z,uPcss:QUALITY[P.q].pcss&&SHADOW.raw?1:0,uFrame:TAA.on?TAA.n+1:0,uSkyOn:SKYLUT?1:0,uSkyLut:{tex:SKYLUT?SKYLUT.t:SIM.zero.t,unit:9},uMatA:{tex:MAT.a,unit:6,arr:1},uMatB:{tex:MAT.b,unit:7,arr:1},uAO:{tex:AO.t,unit:4},uMist:L.mist,uStrid:stridU,uLan:lanU};
   common.uWet=W.wet;
   fillDynamic(L);
 
@@ -5139,7 +5145,7 @@ function frame(now){
     uRefl:{tex:(Q.refl&&RT.refl?RT.refl:RT.a1).t,unit:2},uReflOn:Q.refl&&RT.refl?1:0,uPads:wPads(),
     uRefrD:{tex:RT.refr.d||SIM.zero.t,unit:3},uDepthOn:RT.refr.d?1:0,uKoiW:wKoi(),uKoiN:WKOIN});
   gl.bindVertexArray(meshes.water.vao);gl.drawElements(gl.TRIANGLES,6,gl.UNSIGNED_INT,0);
-  use(progs.flat,{...sceneU,uShadowPass:0});gl.bindVertexArray(meshes.flat.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.flat.count,gl.UNSIGNED_INT,0,10+PETALS+FLOATERS+STRIDERS);
+  use(progs.flat,{...sceneU,uShadowPass:0});gl.bindVertexArray(meshes.flat.vao);gl.drawElementsInstanced(gl.TRIANGLES,meshes.flat.count,gl.UNSIGNED_INT,0,10+petals.length+FLOATERS+STRIDERS);
   gl.disable(gl.DEPTH_TEST);
 
   // 4. Bloom and composite
@@ -5289,56 +5295,324 @@ function plop(f0,f1,dur,vol){
 }
 
 // =====================================================================
+// Things to use: tip the shishi-odoshi, light the stone lantern, shake the cherry, set a paper lantern afloat, catch a
+// firefly, feed the koi by hand and skip stones. The game calls these through window.ACT; each returns {msg, moment}.
+// =====================================================================
+const PAPER_MAX=5,STONES_MAX=3;
+const ACTS={q:[],eaten:0,fed:[],pa:null,golden:false,fedSaid:false,lamp:0,lampK:0,gN:0,night:0,sy:1,
+  shakeU:new Float32Array(4),shT:9,shD:[0,1],burst:0,crown:null,stones:[],ffOwn:0,ffWait:2,ffPick:null,paper:null};
+// How far into the evening it is: 0 by day, 1 once the sun is down near the horizon (the lanterns and fireflies' dusk)
+const dusk=()=>1-smooth(.04,.3,ACTS.sy);
+const lampLit=()=>ACTS.lamp>0||(ACTS.lamp===0&&ACTS.gN>.15);
+// Moments that come later than the action that caused them (the koi eating, the golden koi) wait here and are handed back
+// with the next ACT call, or at once to ACT.onMoment if the game sets one
+function actEvent(msg,moment){const e={msg,moment};if(typeof window.ACT?.onMoment==='function')window.ACT.onMoment(e);else ACTS.q.push(e)}
+function actReturn(r){if(!r.moment&&ACTS.q.length){const e=ACTS.q.shift();r.moment=e.moment;r.msg=r.msg?r.msg+'. '+e.msg:e.msg}return r}
+// A short burst of filtered noise (rustling leaves and paper, a match, a puff), quieter with distance from where it happens
+function sfxNoise(type,f,q,dur,vol,at,delay,steps){
+  if(!A.c||!P.s)return;const c=A.c,t=c.currentTime+(delay||0);if(!A.nb)A.nb=noiseBuf(c,false);
+  if(at)vol/=1+Math.hypot(at[0]-player.x,at[2]-player.z)*.3;
+  const s=c.createBufferSource(),fl=c.createBiquadFilter(),g=c.createGain();s.buffer=A.nb;s.loop=true;
+  fl.type=type;fl.frequency.value=f;fl.Q.value=q;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+Math.min(.02,dur*.2));
+  for(let k=1;k<(steps||0);k++)g.gain.setValueAtTime(vol*(.35+Math.random()*.65)*(1-k/steps*.6),t+k*dur/steps);
+  g.gain.exponentialRampToValueAtTime(.0001,t+dur);s.connect(fl).connect(g).connect(A.out);s.start(t,Math.random()*1.5);s.stop(t+dur+.02);
+}
+function actSetup(){
+  if(ACTS.crown||!SHISHI)return;
+  // The cherry's crown: the middle of its blossom clumps
+  const cl=clumps.filter(c=>c[3]===3&&Math.hypot(c[0]-CHERRY[0],c[2]-CHERRY[1])<3);let y=0;for(const c of cl)y+=c[1];
+  ACTS.crown={cl,y:cl.length?y/cl.length:groundH(CHERRY[0],CHERRY[1])+2.6};
+  // Where paper lanterns are set afloat: a flat bit of bank a few steps east of where the stepping stones reach the water
+  const a=-.9,r=shoreR(a),x=Math.cos(a)*(r+.45),z=Math.sin(a)*(r+.45);
+  ACTS.paper={a,x,y:groundH(x,z),z,wx:Math.cos(a)*(r-.22),wz:Math.sin(a)*(r-.22)};
+}
+// ---- Shishi-odoshi: tip it now ----
+function actShishi(){
+  const S=SHISHI;if(!S)return{};
+  if(S.state!==0)return{msg:'The bamboo is already tipping'};
+  S.state=1;S.w=2.4;S.fill=Math.max(S.fill,.6);
+  const p=S.W(-.55,.3,0);sfxNoise('bandpass',1100,.8,.55,.05,p,.3,6);
+  return{msg:'The bamboo tips, empties and knocks on its stone',moment:'shishi'};
+}
+// ---- Stone lantern: light or put out its candle ----
+function actLantern(){
+  const at=[LANTERN[0],LANTERN[1]+.78,LANTERN[2]];
+  if(lampLit()){if(ACTS.lamp===0)ACTS.lampK=ACTS.gN;ACTS.lamp=-1;sfxNoise('lowpass',650,.7,.35,.07,at);return{msg:'You put out the candle'}}
+  if(ACTS.lamp===0)ACTS.lampK=ACTS.gN;ACTS.lamp=1;
+  sfxNoise('bandpass',3400,1.4,.12,.09,at);sfxNoise('lowpass',520,.6,.6,.05,at,.08);
+  return{msg:'The candle in the stone lantern flickers alight',moment:'lantern'};
+}
+// ---- Cherry: shake the trunk; the crown sways and blossom showers down, some of it onto the pond ----
+function actCherry(){
+  const dx=CHERRY[0]-player.x,dz=CHERRY[1]-player.z,d=Math.hypot(dx,dz)||1;
+  ACTS.shD=[dx/d,dz/d];ACTS.shT=0;ACTS.burst=Math.min(110,PETALS+BURST-petals.length);
+  sfxNoise('bandpass',3200,.7,1.5,.07,[CHERRY[0],2,CHERRY[1]],0,14);sfxNoise('lowpass',300,.8,.35,.06,[CHERRY[0],1,CHERRY[1]]);
+  return{msg:'Blossom showers down from the cherry',moment:'petals'};
+}
+function burstPetal(){
+  // (two clumps drawn, the one nearer the pond kept, so more of the shower is carried out over the water)
+  const cl=ACTS.crown.cl;if(!cl.length)return;let c=cl[Math.floor(rand()*cl.length)];const c2=cl[Math.floor(rand()*cl.length)];if(Math.hypot(c2[0],c2[2])<Math.hypot(c[0],c[2]))c=c2;
+  const x=c[0]+(rand()-.5)*c[4]*1.6,z=c[2]+(rand()-.5)*c[6]*1.6,y=c[1]-c[5]*(.2+rand()*.8);   // shaken loose from the crown's underside
+  const ox=x-CHERRY[0],oz=z-CHERRY[1],o=Math.hypot(ox,oz)||1,pl=Math.hypot(CHERRY[0],CHERRY[1]),k=.15+rand()*.45;
+  petals.push({x,y,z,yaw:rand()*6.28,tilt:0,life:0,landed:false,water:false,s:rand()*10,burst:true,
+    kx:ox/o*k+ACTS.shD[0]*.2+(rand()-.5)*.3,kz:oz/o*k+ACTS.shD[1]*.2+(rand()-.5)*.3,ky:.15+rand()*.4,gx:-CHERRY[0]/pl*.15,gz:-CHERRY[1]/pl*.15});
+}
+// ---- Paper lanterns: one set down at the water's edge, pushed off, and left to drift with the others ----
+function actPaper(){
+  actSetup();const P0=ACTS.paper,user=lanterns.filter(l=>l.user&&!l.out);
+  if(user.length>=PAPER_MAX)user[0].out=true;   // the oldest candle burns down and its lantern sinks away
+  const a=P0.a+(rand()-.5)*.25,r=shoreR(a)-.22,x=Math.cos(a)*r,z=Math.sin(a)*r;
+  lanterns.push({x,z,s:rand()*10,yaw:rand()*6.28,hue:rand(),user:true,g:0,sc:1,y:.32,t:0,out:false,px:-Math.cos(a)*.3,pz:-Math.sin(a)*.3,wet:false});
+  sfxNoise('bandpass',4200,1,.3,.035,[x,.3,z],0,5);
+  return{msg:'A paper lantern drifts out onto the pond',moment:'paper'};
+}
+// ---- Fireflies: from dusk one comes over and hovers near you; caught, it glows brighter and floats up and away ----
+function actFirefly(){
+  const f=ACTS.ffPick;if(!f)return{};
+  f.own=2;f.ct=0;ACTS.ffPick=null;
+  if(A.c&&P.s){const t=A.c.currentTime;birdNote(t,1568,1568,1.1,.022,0);birdNote(t+.14,2349,2349,1.3,.016,0)}
+  return{msg:'The firefly glows in your hands, then drifts up and away',moment:'firefly'};
+}
+function ffOwnGlow(f,ff){
+  const vis=Math.max(ff,smooth(.55,.85,dusk()));
+  if(f.own===1)return(.3+.7*ffGlow(f.p))*vis*Math.min(1,f.vt*.6);
+  return(1.35+.25*Math.sin(f.ct*7))*vis*(1-smooth(6,9,f.ct));
+}
+// ---- Feeding by hand: a pinch of food from your hand, as much as you like ----
+function actWater(hx,hz){
+  if(!(pondSD(hx,hz)<-.05))return actReturn({});
+  const sx=player.x+Math.sin(player.yaw)*.3,sz=player.z+Math.cos(player.yaw)*.3,sy=groundH(player.x,player.z)+1.15;
+  if(Math.hypot(hx-sx,hz-sz)>REACH)return actReturn({msg:'Walk closer to throw that far'});
+  for(let k=0;k<3;k++){const a=rand()*6.28,r=Math.sqrt(rand())*.14,tx=hx+Math.cos(a)*r,tz=hz+Math.sin(a)*r,T=.45+Math.hypot(tx-sx,tz-sz)*.06+k*.035;
+    const p={x:sx,z:sz,y:sy,vx:(tx-sx)/T,vz:(tz-sz)/T,vy:(4.9*T*T-sy)/T,age:0,sink:false,falling:true,free:true};
+    G.pellets.push(p);ACTS.fed.push(p);if(G.pellets.length>MAX_PELLETS)G.pellets.shift().gone=true}
+  ACTS.pa=G.pellets;sfxNoise('highpass',5200,.7,.09,.02);
+  return actReturn({});
+}
+// ---- Skipping a stone: a low, flat throw; it skips 2-5 times (more for a far, level throw), then sinks ----
+function actSkip(hx,hz){
+  const dx=hx-player.x,dz=hz-player.z,d=Math.hypot(dx,dz);
+  if(d<.6||ACTS.stones.length>=STONES_MAX)return actReturn({});
+  const ux=dx/d,uz=dz/d,g0=Math.max(groundH(player.x,player.z),0);
+  const sx=player.x+ux*.35+uz*.2,sz=player.z+uz*.35-ux*.2,sy=g0+.72;
+  // how flat the throw is: a far target and a level gaze (the stone leaves the hand low along the water) skip best
+  const flat=clamp((d-1.2)/4.5,0,1)*.7+clamp(1+player.pitch*1.8,0,1)*.3;
+  const n=clamp(2+Math.round(flat*3+(rand()-.5)*.9),2,5),r=.62,run=Math.max(.8,d-.35);
+  const a0=run*(1-r)/(1-Math.pow(r,n+1)),v0=6.2,t0=a0/v0;
+  // count the skips that land on water before the stone reaches the far bank
+  let cum=0,skips=0,bank=false;
+  for(let i=0;i<=n;i++){cum+=a0*Math.pow(r,i);if(pondSD(sx+ux*cum,sz+uz*cum)>-.04){bank=true;break}if(i<n)skips++}
+  ACTS.stones.push({x:sx,y:sy,z:sz,vx:ux*v0,vz:uz*v0,vy:(4.9*t0*t0-sy)/t0,ux,uz,hop:0,n,r,a0,v0,st:0,t:0,sd:rand()});
+  sfxNoise('bandpass',950,1.3,.2,.045,null);
+  const word=['','Once','Twice','Three skips','Four skips','Five skips'][skips];
+  if(skips>=3)return actReturn({msg:word+'!',moment:'skip'});
+  return actReturn({msg:skips?word:bank?'The stone clatters onto the bank':'Plunk'});
+}
+// A stone's spray: the usual droplets, a little bigger, so the white flick shows from the bank
+function stoneSpray(x,z,n,pw,big){const i0=splash.length;spawnSplash(x,z,n,pw);for(let i=i0;i<splash.length;i++)splash[i].r*=big}
+function updateStones(dt){
+  for(let i=ACTS.stones.length-1;i>=0;i--){const p=ACTS.stones[i];p.t+=dt;
+    if(p.st===0){
+      p.vy-=9.8*dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;
+      const sd=pondSD(p.x,p.z),g=groundH(p.x,p.z);
+      if(sd>-.04&&p.y<=Math.max(g,0)+.012){p.st=2;p.t=0;p.y=Math.max(g,0)+.012;sfxNoise('bandpass',2600,3,.05,.06,[p.x,0,p.z]);continue}
+      if(p.y>0)continue;
+      p.y=0;
+      if(p.hop<p.n){
+        // a skip: the stone bites the water, throws a little spray and leaves a ring; each hop shorter and slower
+        p.hop++;const a=p.a0*Math.pow(p.r,p.hop),v=p.v0*Math.pow(.82,p.hop),t=a/v;
+        p.vx=p.ux*v;p.vz=p.uz*v;p.vy=4.9*t;
+        addDrop(p.x,p.z,.09,.6);addDrop(p.x+p.ux*.08,p.z+p.uz*.08,.05,.3);stoneSpray(p.x,p.z,9,1,1.8);plop(700+rand()*200,2100,.05,.12);
+      }else{
+        p.st=1;p.t=0;p.vx*=.15;p.vz*=.15;p.vy=-.3;
+        addDrop(p.x,p.z,.1,.7);stoneSpray(p.x,p.z,10,.85,1.5);plop(320+rand()*60,950,.16,.26);
+      }
+    }else if(p.st===1){
+      // sinking: it glides down, slowing, and settles on the floor
+      p.x+=p.vx*dt;p.z+=p.vz*dt;p.vx*=Math.exp(-2*dt);p.vz*=Math.exp(-2*dt);
+      const fl=groundH(p.x,p.z)+.012;p.y=Math.max(fl,p.y-.35*dt);
+      if(p.t>4)ACTS.stones.splice(i,1);
+    }else if(p.t>4)ACTS.stones.splice(i,1);
+  }
+}
+// ---- Every frame (called from update) ----
+function actUpdate(dt){
+  actSetup();if(!ACTS.crown)return;
+  const dk=dusk();
+  // The stone lantern's candle: lighting it flares up over half a second; lit by hand it burns, flickering, even by day
+  if(ACTS.lamp){const tg=ACTS.lamp>0?Math.max(ACTS.gN,.3+.35*dk)*(1+.08*Math.sin(time*13.3)*Math.sin(time*4.7)+.04*Math.sin(time*29.1)):0;
+    ACTS.lampK+=(tg-ACTS.lampK)*Math.min(1,dt*(ACTS.lamp>0?3.5:6))}
+  // The shaken cherry: its crown swings hard for a second, then settles
+  ACTS.shT+=dt;const U=ACTS.shakeU;
+  if(ACTS.shT<3.5){const t=ACTS.shT,e=(1-Math.exp(-t*7))*Math.exp(-Math.max(0,t-.9)*2.6),m=Math.sin(t*9.4)*e*.022,sd=Math.sin(t*13.2+1)*e*.008;
+    U[0]=CHERRY[0];U[1]=CHERRY[1];U[2]=ACTS.shD[0]*m-ACTS.shD[1]*sd;U[3]=ACTS.shD[1]*m+ACTS.shD[0]*sd}
+  else U[2]=U[3]=0;
+  if(ACTS.burst>0){let k=Math.min(ACTS.burst,Math.ceil(dt*90));ACTS.burst-=k;while(k-->0&&petals.length<PETALS+BURST)burstPetal()}
+  for(let i=petals.length-1;i>=PETALS;i--){const p=petals[i];
+    if(!p.burst||p.life>27.9||Math.abs(p.x)>21||Math.abs(p.z)>21){petals.splice(i,1);continue}
+    if(!p.landed){const e=Math.exp(-1.4*dt);p.x+=(p.kx+p.gx)*dt;p.z+=(p.kz+p.gz)*dt;p.y-=p.ky*dt;p.kx*=e;p.kz*=e;p.ky*=Math.exp(-.5*dt)}}
+  // Paper lanterns set afloat by hand: lowered onto the water, pushed off from the bank; the candle glows brighter as it gets dark
+  for(let i=lanterns.length-1;i>=0;i--){const l=lanterns[i];if(!l.user)continue;l.t+=dt;
+    if(l.y>.062){l.y=Math.max(.062,l.y-dt*.4);if(l.y===.062){addDrop(l.x,l.z,.06,.12);plop(480,820,.12,.06)}}
+    else{const e=Math.exp(-.5*dt);l.x+=l.px*dt;l.z+=l.pz*dt;l.px*=e;l.pz*=e;
+      // lanterns that drift together nudge each other apart
+      for(const o of lanterns){if(o===l)continue;const dx=l.x-o.x,dz=l.z-o.z,d=Math.hypot(dx,dz);if(d<.5&&d>1e-4){l.x+=dx/d*(.5-d)*.25*dt;l.z+=dz/d*(.5-d)*.25*dt}}}
+    if(l.out){l.g=Math.max(0,l.g-dt*.35);if(l.g<=0){l.sc-=dt*.25;if(l.sc<=.05){lanterns.splice(i,1);continue}}}
+    else l.g+=(Math.max(ACTS.gN,.24+.5*dk)*(1+.05*Math.sin(time*11+l.s*7))-l.g)*Math.min(1,dt*2)}
+  updateStones(dt);
+  // Food thrown by hand: a pellet that went from the water without sinking was eaten
+  if(ACTS.pa!==G.pellets)ACTS.fed.length=0;
+  for(let i=ACTS.fed.length-1;i>=0;i--){const p=ACTS.fed[i];if(G.pellets.includes(p))continue;ACTS.fed.splice(i,1);
+    if(p.sink||p.gone)continue;ACTS.eaten++;
+    if(!ACTS.fedSaid){ACTS.fedSaid=true;actEvent('The koi take the food from your hand','feed')}
+    // after eight pellets a golden koi joins (and comes back if the pond is ever restocked without it)
+    if(ACTS.eaten>=8&&!G.koi.some(k=>k.pat===5)&&G.koi.length<MAX_KOI){G.golden=true;G.koi.push(makeKoi(5,2.6))}
+    if(ACTS.eaten>=8&&!ACTS.golden){ACTS.golden=true;actEvent('A golden koi has joined your pond','golden')}}
+  // Fireflies: from dusk one comes to hover near you (the nearest one within a few metres)
+  const on=ACTS.night>.3||dk>.6;let v=null,own=0;
+  for(const f of fireflies){if(!f.own)continue;own++;
+    if(f.own===1){if(!on||f.vt>45){f.own=0;ACTS.ffWait=15;continue}v=f;f.vt+=dt;
+      const yw=player.yaw,tx=player.x+Math.sin(yw)*.85+Math.cos(yw)*Math.sin(time*.37+f.s)*.4,tz=player.z+Math.cos(yw)*.85-Math.sin(yw)*Math.sin(time*.37+f.s)*.4;
+      const ty=Math.max(groundH(player.x,player.z),0)+1.05+Math.sin(time*.6+f.s*3)*.18,dx=tx-f.x,dz=tz-f.z,d=Math.hypot(dx,dz),sp=Math.min(d,.45)*dt/(d||1);
+      f.x+=dx*sp+Math.sin(time*1.7+f.s*5)*.06*dt;f.z+=dz*sp+Math.cos(time*1.5+f.s*4)*.06*dt;f.y+=(ty-f.y)*Math.min(1,dt*.8);f.hd=Math.atan2(dz,dx)}
+    else{f.ct+=dt;
+      if(f.ct>.9){f.y+=(.2+.3*Math.min(1,f.ct-.9))*dt;f.x+=Math.sin(time*1.3+f.s*9)*.15*dt;f.z+=Math.cos(time*1.1+f.s*7)*.15*dt}
+      if(f.ct>9){f.own=0;f.x=undefined;ACTS.ffWait=5}}}
+  if(on&&!v){ACTS.ffWait-=dt;
+    if(ACTS.ffWait<=0){ACTS.ffWait=3;let best=7;
+      for(const f of fireflies){if(f.own||f.sit||f.x===undefined)continue;const d=Math.hypot(f.x-player.x,f.z-player.z);if(d<best){best=d;v=f}}
+      if(v){v.own=1;v.vt=0;own++}}}
+  ACTS.ffOwn=own;ACTS.ffPick=v&&v.own===1&&Math.hypot(v.x-player.x,v.z-player.z)<1.2?v:null;
+}
+window.ACT={
+  spots(){
+    actSetup();const out=[];if(!ACTS.crown)return out;
+    const S=SHISHI.W(0,.35,0),P0=ACTS.paper,f=ACTS.ffPick;
+    out.push({id:'shishi',name:'the bamboo',verb:'Tip',x:S[0],y:S[1],z:S[2],r:1.8});
+    out.push({id:'lantern',name:'the stone lantern',verb:lampLit()?'Put out':'Light',x:LANTERN[0],y:LANTERN[1]+.78,z:LANTERN[2],r:1.8});
+    out.push({id:'cherry',name:'the cherry tree',verb:'Shake',x:CHERRY[0],y:ACTS.crown.y,z:CHERRY[1],r:2.2});
+    out.push({id:'paper',name:'a paper lantern',verb:'Float',x:P0.x,y:P0.y,z:P0.z,r:1.6});
+    if(f)out.push({id:'firefly',name:'the firefly',verb:'Catch',x:f.x,y:f.y,z:f.z,r:1.2});
+    return out;
+  },
+  use(id){
+    actSetup();if(!ACTS.crown)return{};
+    const r=id==='shishi'?actShishi():id==='lantern'?actLantern():id==='cherry'?actCherry():id==='paper'?actPaper():id==='firefly'?actFirefly():{};
+    return actReturn(r);
+  },
+  water:actWater,
+  skip:actSkip,
+  tick(dt){}
+};
+
+// =====================================================================
 // Game flow and HUD
 // =====================================================================
 const $=id=>document.getElementById(id);
-let hudT=0,toastT=0;
+let toastT=0,toastQ=[],jDoneT=0,jFlashT=0,promptKey='',aimSpot=null;
+// The journal: eight moments to find around the garden. The keys are the ones window.ACT hands back.
+const JRNL=[
+  ['shishi','Bamboo knock','Tip the bamboo fountain'],
+  ['lantern','Lantern light','Light the stone lantern'],
+  ['petals','Falling petals','Shake the cherry tree'],
+  ['paper','Paper lantern','Float a paper lantern from the bank'],
+  ['feed','Feeding time','Tap nearby water to feed the koi'],
+  ['skip','Skipping stone','Tap far water to skip a stone'],
+  ['firefly','Firefly','Cup a firefly after dark'],
+  ['golden','The golden koi','Feed the koi until a golden one comes'],
+];
+const JNAME=Object.fromEntries(JRNL.map(m=>[m[0],m[1]]));
+// Water taps: food goes to water close at hand, a pebble goes to water further out
+const TOSS_R=5,SKIP_R=12;
 function hud(dt){
-  hudT+=dt;if(toastT>0&&(toastT-=dt)<=0){$('toast').style.opacity=0;$('toast').classList.remove('on')}
-  if(hudT<.15)return;hudT=0;
-  $('gain').querySelector('em').textContent='+'+G.gained.toFixed(2)+' kg';
-  $('food').querySelector('b').textContent='●'.repeat(G.food)+'○'.repeat(6-G.food);
-  const s=Math.max(0,Math.ceil(G.time)),ck=$('clock'),pz=paused();
-  ck.querySelector('em').textContent=pz?'Paused':Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
-  ck.classList.toggle('low',!pz&&s<=20);ck.classList.toggle('paused',pz);
-  $('clear').querySelector('em').textContent=Math.round(G.clarity*100)+'%';
+  if(toastT>0&&(toastT-=dt)<=0){$('toast').style.opacity=0;$('toast').classList.remove('on');toastT=toastQ.length?-.35:0}
+  else if(toastT<0&&(toastT+=dt)>=0){toastT=0;toast(toastQ.shift())}
+  if(jFlashT>0&&(jFlashT-=dt)<=0){$('jnl').classList.remove('flash');syncJournal()}
+  if(jDoneT>0&&(jDoneT-=dt)<=0)$('done').hidden=false;
+  try{window.ACT?.tick?.(dt)}catch(e){}
+  findAimSpot();
 }
-function toast(msg){const t=$('toast');t.textContent=msg;t.style.opacity=1;t.classList.add('on');toastT=3}
-// The game clock stops while the settings are open mid-game, so tweaking the look never costs time
-const paused=()=>G.state==='play'&&$('panel').open;
+function toast(msg,next){
+  if(!msg)return;
+  if(next&&toastT!==0){toastQ.push(msg);if(toastT>2)toastT=2;return}
+  const t=$('toast');t.textContent=msg;t.style.opacity=1;t.classList.add('on');toastT=3;
+}
+const paused=()=>$('panel').open;
+const inPlay=()=>G.state==='play';
 const setPlaying=on=>document.body?.classList.toggle('playing',on);
-// The sun runs on toward night during a round. The time of day the player had set before it is kept (and saved) instead,
-// so the next visit's start screen opens in their light, not in the dark the round ended in.
-let tSet=null;
-function startGame(){if(tSet===null)tSet=P.t;resetGame();G.state='play';P.t=.55;syncUI();$('start').hidden=true;$('end').hidden=true;$('panel').open=false;setPlaying(true)}
-function endGame(){
-  G.state='end';setPlaying(false);
-  const score=Math.round(G.gained*100*G.clarity),big=Math.max(...G.koi.map(k=>k.w));
-  const isBest=score>P.best;if(isBest)P.best=score;save();
-  $('rGain').textContent=G.gained.toFixed(2)+' kg';$('rClear').textContent=Math.round(G.clarity*100)+'%';
-  $('rBig').textContent=big.toFixed(2)+' kg';$('rScore').textContent=score;
-  $('rBest').textContent=isBest&&score>0?'A new best score.':P.best?'Best score: '+P.best:'';
-  $('end').hidden=false;
+function startGame(){G.state='play';$('start').hidden=true;$('panel').open=false;setPlaying(true);syncJournal()}
+
+// ---- Journal ----
+function syncJournal(){
+  const f=P.found,n=JRNL.filter(m=>f.includes(m[0])).length;
+  if(!(jFlashT>0))$('jcount').textContent='Moments '+n+'/'+JRNL.length;
+  $('jnl').classList.toggle('all',n===JRNL.length);
+  $('jlist').innerHTML=JRNL.map(([k,name,hint])=>`<li class="${f.includes(k)?'got':''}"><i></i><b>${name}</b><small>${hint}</small></li>`).join('');
+  $('jline').hidden=!n;$('jline').textContent=n===JRNL.length?'All eight moments found.':'Your journal: '+n+' of 8 moments found.';
 }
+function jFound(key){
+  if(!key||!JNAME[key]||P.found.includes(key))return false;
+  P.found=[...P.found,key];save();
+  jFlashT=3;$('jnl').classList.add('flash');$('jcount').textContent='✓ '+JNAME[key];syncJournal();
+  jChime();
+  if(JRNL.every(m=>P.found.includes(m[0])))jDoneT=3.2;
+  return true;
+}
+// A soft two-note bell for a new moment
+function jChime(){
+  if(!A.c||!P.s)return;const c=A.c,t=c.currentTime;
+  for(const[f,d,v]of[[784,0,.07],[1176,.12,.05],[1568,.12,.02]]){const o=c.createOscillator(),g=c.createGain();o.type='sine';o.frequency.value=f;
+    g.gain.setValueAtTime(0,t+d);g.gain.linearRampToValueAtTime(v,t+d+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d+1.6);
+    o.connect(g).connect(A.out);o.start(t+d);o.stop(t+d+1.7)}
+}
+// Whatever ACT hands back: a line for the toast, and maybe a moment for the journal
+function actResult(r){
+  if(!r)return;
+  const isNew=jFound(r.moment);
+  if(r.msg)toast(r.msg);
+  if(isNew)toast('Moment found: '+JNAME[r.moment],true);
+}
+function actCall(fn,...a){try{return actResult(window.ACT?.[fn]?.(...a))}catch(e){console.warn(e)}}
+// Moments that land later (the koi eat after the throw) come straight to the journal
+if(window.ACT)window.ACT.onMoment=e=>actResult(e);
+
+// ---- Things to use: the nearest spot in reach that the player is roughly facing ----
+function findAimSpot(){
+  let best=null,bs=1e9;
+  if(inPlay()&&!paused()&&!$('jnl').open&&$('done').hidden&&window.ACT?.spots){
+    let list=[];try{list=window.ACT.spots()||[]}catch(e){}
+    const fx=Math.sin(player.yaw),fz=Math.cos(player.yaw);
+    for(const s of list){const dx=s.x-player.x,dz=s.z-player.z,d=Math.hypot(dx,dz);if(d>(s.r||1.5))continue;
+      const c=d<.5?1:(dx*fx+dz*fz)/d;if(c<.55)continue;
+      const sc=d*(2-c);if(sc<bs){bs=sc;best=s}}
+  }
+  aimSpot=best;
+  const key=best?best.id+'|'+best.verb+'|'+best.name:'';
+  if(key!==promptKey){promptKey=key;const el=$('prompt');
+    if(best){const what=(best.verb+' '+best.name).trim(),low=what.charAt(0).toLowerCase()+what.slice(1);
+      el.innerHTML=(mobile?'Tap to ':'Click or press <kbd>E</kbd> to ')+low}
+    el.classList.toggle('on',!!best)}
+}
+function useAimSpot(){if(aimSpot){actCall('use',aimSpot.id);return true}return false}
 function tap(x,y){
   if(paused()){$('panel').open=false;return}
-  if(!lastView)return;
+  if($('jnl').open){$('jnl').open=false;return}
+  if(!lastView||!inPlay())return;
   const r=cv.getBoundingClientRect(),nx=(x-r.left)/r.width*2-1,ny=1-(y-r.top)/r.height*2;
   const{eye,view,fov,asp}=lastView,t=Math.tan(fov/2);
   const d=norm([0,1,2].map(i=>-view.z[i]+nx*t*asp*view.x[i]+ny*t*view.y[i]));
-  if(d[1]>=-.01)return;
-  const k=-eye[1]/d[1],hx=eye[0]+d[0]*k,hz=eye[2]+d[2]*k;
-  if(pondSD(hx,hz)>-.15)return;
-  if(G.state!=='play'){addDrop(hx,hz,.08,.4);spawnSplash(hx,hz,6,1);plop(380+rand()*100,1100+rand()*300,.14,.2);return}
-  if(G.food<=0){toast('Food refills in a moment');return}
-  const sx=player.x+Math.sin(player.yaw)*.3,sz=player.z+Math.cos(player.yaw)*.3,sy=groundH(player.x,player.z)+1.15,dist=Math.hypot(hx-sx,hz-sz);
-  if(dist>REACH){toast('Walk closer to throw that far');return}
-  const T=.45+dist*.06;
-  G.food--;G.pellets.push({x:sx,z:sz,y:sy,vx:(hx-sx)/T,vz:(hz-sz)/T,vy:(4.9*T*T-sy)/T,age:0,sink:false,falling:true});
-  if(G.pellets.length>MAX_PELLETS)G.pellets.shift();
+  let hx=0,hz=0,water=false;
+  if(d[1]<-.01){const k=-eye[1]/d[1];hx=eye[0]+d[0]*k;hz=eye[2]+d[2]*k;water=pondSD(hx,hz)<-.15}
+  // Tapping the thing itself, or water right beside it, uses it
+  if(!water||aimSpot&&Math.hypot(hx-aimSpot.x,hz-aimSpot.z)<2.5){useAimSpot();return}
+  if(!window.ACT){addDrop(hx,hz,.08,.4);spawnSplash(hx,hz,6,1);plop(380+rand()*100,1100+rand()*300,.14,.2);return}
+  const dist=Math.hypot(hx-player.x,hz-player.z);
+  if(dist<=TOSS_R)actCall('water',hx,hz);
+  else if(dist<=SKIP_R)actCall('skip',hx,hz);
+  else toast('Walk closer to the water');
 }
 
-// ---- Input: left thumb or WASD walks, drag looks, tap or click the water to throw ----
+// ---- Input: left thumb or WASD walks, drag looks, tap or click to use things ----
 const ptrs=new Map();
 function setStick(on,x,y){const el=$('stick');
   if(on){el.style.left=x+'px';el.style.top=y+'px';el.style.bottom='auto';el.style.transform='none';el.style.opacity=.9}
@@ -5369,32 +5643,40 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 const typing=e=>e.target&&/INPUT|BUTTON|SELECT|TEXTAREA|SUMMARY/.test(e.target.tagName);
 addEventListener('keydown',e=>{if(typing(e))return;const k=e.key.toLowerCase();
   if(/^(w|a|s|d|shift|arrowup|arrowdown|arrowleft|arrowright)$/.test(k)){keys.add(k);if(k.startsWith('arrow'))e.preventDefault();audioWake()}
-  if(k===' '){e.preventDefault();audioWake();const r=cv.getBoundingClientRect();tap(r.left+r.width/2,r.top+r.height/2)}});
+  if(!inPlay()){if(k==='enter'&&!$('start').hidden){e.preventDefault();audioWake();startGame()}return}
+  if(k==='e'&&!e.repeat){audioWake();useAimSpot()}
+  // Space uses what is in front of you, or tosses at the water under the aim dot
+  if(k===' '){e.preventDefault();audioWake();if(!e.repeat&&!useAimSpot()){const r=cv.getBoundingClientRect();tap(r.left+r.width/2,r.top+r.height/2)}}});
 addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 addEventListener('blur',()=>{keys.clear();stick.id=null;stick.dx=stick.dy=0;setStick(false)});
 if(mobile)$('stick').hidden=false;
-else $('howto').innerHTML='<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, <kbd>Shift</kbd> hurry, drag to look. Click the water or press <kbd>Space</kbd> to throw. <kbd>Esc</kbd> opens settings.';
+else $('howto').innerHTML='<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk, drag to look. Click things or press <kbd>E</kbd> to use them.';
 
 // ---- Panel ----
 const QHINT={low:'fastest',med:'for phones',high:'for laptops',ultra:'for desktop graphics'};
 function syncUI(){
-  $('thint').textContent=G.state==='play'?'follows the round':'';
   for(const k of['t','w','b','e','f'])$(k).value=P[k];$('r').checked=P.r;$('s').checked=P.s;
   for(const b of document.querySelectorAll('#quality button'))b.setAttribute('aria-pressed',b.dataset.q===P.q);
   $('qhint').textContent=QHINT[P.q]||'';
   for(const b of document.querySelectorAll('#presets button'))b.setAttribute('aria-pressed',Math.abs(+b.dataset.t-P.t)<.01);
-  if(P.best){$('bestline').hidden=false;$('bestline').textContent='Best score: '+P.best}
 }
 // An automatic quality drop is not remembered: the next visit starts from the quality the player picked
-function save(){try{localStorage.setItem('koi-pond',JSON.stringify({...P,t:tSet??P.t,tv:1,q:P.qPick||P.q,qPick:undefined}))}catch(e){}}
-for(const k of['t','w','b','e','f'])$(k).addEventListener('input',e=>{P[k]=+e.target.value;if(k==='t'&&G.state!=='play')tSet=null;syncUI();save()});
+function save(){try{localStorage.setItem('koi-pond',JSON.stringify({...P,tv:1,q:P.qPick||P.q,qPick:undefined}))}catch(e){}}
+for(const k of['t','w','b','e','f'])$(k).addEventListener('input',e=>{P[k]=+e.target.value;syncUI();save()});
 $('r').addEventListener('change',e=>{P.r=e.target.checked;save()});
 $('s').addEventListener('change',e=>{P.s=e.target.checked;audioWake();save()});
-for(const b of document.querySelectorAll('#presets button'))b.addEventListener('click',()=>{P.t=+b.dataset.t;if(G.state!=='play')tSet=null;syncUI();save()});
+for(const b of document.querySelectorAll('#presets button'))b.addEventListener('click',()=>{P.t=+b.dataset.t;syncUI();save()});
 for(const b of document.querySelectorAll('#quality button'))b.addEventListener('click',()=>{autoDropped=true;P.qPick=null;setQuality(b.dataset.q)});
-// Opening the settings refreshes them (the sun moves during a round); closing them hands the keys back to the game
-$('panel').addEventListener('toggle',()=>{if($('panel').open)syncUI();else document.activeElement?.blur?.()});
-$('play').addEventListener('click',()=>{audioWake();startGame()});$('again').addEventListener('click',()=>{audioWake();startGame()});
+// Opening the settings refreshes them; closing them hands the keys back to the game. Settings and journal never stay open together.
+$('panel').addEventListener('toggle',()=>{if($('panel').open){syncUI();$('jnl').open=false}else document.activeElement?.blur?.()});
+$('jnl').addEventListener('toggle',()=>{if($('jnl').open)$('panel').open=false;else document.activeElement?.blur?.()});
+$('play').addEventListener('click',()=>{audioWake();startGame()});
+$('keep').addEventListener('click',()=>{$('done').hidden=true;document.activeElement?.blur?.()});
+// Clearing the journal takes a second tap, so it never happens by accident
+let jResetT=0;
+$('resetJ').addEventListener('click',()=>{const b=$('resetJ'),now=performance.now();
+  if(now-jResetT>3000){jResetT=now;b.textContent='Tap again to clear';setTimeout(()=>{b.textContent='Reset journal'},3000);return}
+  jResetT=0;b.textContent='Reset journal';P.found=[];jDoneT=0;$('done').hidden=true;save();syncJournal();toast('Journal cleared')});
 $('resetLook').addEventListener('click',()=>{Object.assign(P,LOOK0);syncUI();save()});
 addEventListener('keydown',e=>{if(e.key==='Escape'){const p=$('panel');p.open=!p.open;if(!p.open)document.activeElement?.blur?.()}});
 
@@ -5402,9 +5684,10 @@ function start(saved){
   let stored={};try{stored=JSON.parse(localStorage.getItem('koi-pond')||'{}')}catch(e){}
   // Older saves stored the night a round ended in; open those at the default evening light instead
   if(!stored.tv&&stored.t>.97)delete stored.t;
-  Object.assign(P,stored,saved&&saved.P||{});
+  Object.assign(P,stored,saved&&saved.P||{});delete P.best;
   if(!QUALITY[P.q])P.q='med';
-  resetGame();initProps();syncUI();
+  if(!Array.isArray(P.found))P.found=[];
+  resetGame();initProps();syncUI();syncJournal();
   window.claude?.hot?.snapshot?.(()=>({P}));
   if(init())requestAnimationFrame(frame);
 }

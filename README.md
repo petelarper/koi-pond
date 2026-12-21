@@ -7,7 +7,9 @@ A real-time 3D koi pond in a small Japanese garden, built with WebGL2 and custom
 ## What's in it
 
 - Rippling water with refraction, caustics and reflections
-- Koi that swim, get hungry and grow when you feed them
+- Koi that swim up to be fed by hand
+- Things to do as you wander: tip the bamboo fountain, light the stone lantern, shake the cherry tree, float paper lanterns and skip stones
+- A short journal of eight moments to discover
 - Maple and cherry trees, lily pads, a stone lantern, swaying grass and raked gravel
 - Soft shadows, bloom, sun shafts and filmic tone mapping
 - A day-to-night cycle and quality settings up to Ultra
@@ -15,7 +17,7 @@ A real-time 3D koi pond in a small Japanese garden, built with WebGL2 and custom
 ## Controls
 
 - **Move:** WASD on desktop, the touch joystick on a phone
-- **Feed:** throw food onto the water
+- **Interact:** walk up to things in the garden and use them
 
 ## Run it
 
