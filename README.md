@@ -7,6 +7,7 @@ A real-time 3D koi pond in a small Japanese garden, built with WebGL2 and custom
 ## What's in it
 
 - Rebuilt light, water, trees, moss, stones and pavilion for a big step up in realism ([before and after](docs/before-after.jpg))
+- A Photo real look in Settings > Style, with real photographed leaves, grass, bark, stone and water ([wide view](docs/photo-wide.jpg), [water](docs/photo-water.jpg), [grass](docs/photo-grass.jpg), [leaves](docs/photo-leaves.jpg)). Fairy tale stays the default, and the pictures load only when you switch to Photo real
 - Fairy tale light: pearl and rose rain with the lanterns lit, deep blue nights, and cherry blossom that stays pink by lantern light ([rain and night, before and after](docs/rain-and-night.jpg))
 - You start behind a moon gate and walk into the garden
 - A hand-held rake that leaves lasting lines in the gravel, and flips over to smooth them
@@ -31,10 +32,14 @@ A real-time 3D koi pond in a small Japanese garden, built with WebGL2 and custom
 
 ## Run it
 
-It's a single self-contained `index.html` with no build step. Open it in a browser with WebGL2, or serve the folder:
+There's no build step. `index.html` runs on its own, and the Photo real look loads its pictures from the `photo/` folder beside it (`photo/s/` holds smaller copies for phones). Serve the folder so the pictures can load:
 
 ```
 python3 -m http.server 8000
 ```
 
 Then visit http://localhost:8000.
+
+## Credits
+
+The photo textures, models and code it builds on are listed with their licences in [CREDITS.md](CREDITS.md).
